@@ -199,6 +199,29 @@ Available parameters for testing specific topics:
 - `cotask_list`: List active tasks
 - `cotask_close`: Close collaborative task
 
+
+### Mock Agent Simulation
+
+A mock agent script is provided to simulate the full lifecycle and A2A (Agent-to-Agent) communication. It registers with the registry, retrieves assigned topics, listens for messages, and reports heartbeats.
+
+1. **Start the Mock Agent**:
+   ```bash
+   export PYTHONPATH=src
+   python tests/mock_agent.py
+   ```
+   *The agent will print its assigned Unicast, Multicast, and Broadcast topics and start listening.*
+
+2. **Send Test Messages**:
+   Use the helper script to send messages to the topics the agent is listening on:
+   ```bash
+   # Send a message to the global broadcast topic
+   python tests/send_test_msg.py a2a.agent.broadcast.all "Hello All Agents"
+
+   # Send a private message to the unicast topic (replace xxxxx with the ID printed by mock_agent.py)
+   python tests/send_test_msg.py a2a.agent.unicast.mock-agent-xxxxx "Private message for you"
+   ```
+
+
 ## 📄 Documentation
 
 For detailed design specifications, please refer to:
