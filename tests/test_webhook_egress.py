@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 from unittest.mock import AsyncMock, patch
+import uuid
 
 import pytest
 
@@ -58,6 +59,9 @@ class FakeMQAdapter(MQAdapter):
 
     async def request(self, subject: str, data: bytes, timeout: float = 5.0) -> bytes:
         return b"{}"
+
+    def new_inbox(self) -> str:
+        return f"_INBOX.{uuid.uuid4().hex}"
 
 
 @dataclass

@@ -175,6 +175,14 @@ class DiscussionCreateResponse(BaseModel):
     error: Optional[str] = None
 
 
+class DiscussionGetResponse(BaseModel):
+    """registry.discussion.get / GET /discussions/{id} response payload."""
+
+    success: bool
+    discussion: Optional[dict[str, Any]] = None  # serialized DiscussionRecord
+    error: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # Collaboration - Cotask
 # ---------------------------------------------------------------------------
@@ -198,6 +206,47 @@ class CotaskCreateResponse(BaseModel):
     task_id: Optional[str] = None
     topic: Optional[str] = None
     error: Optional[str] = None
+
+
+class CotaskGetResponse(BaseModel):
+    """registry.cotask.get / GET /cotasks/{id} response payload."""
+
+    success: bool
+    cotask: Optional[dict[str, Any]] = None  # serialized CotaskRecord
+    error: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Message Send (Console → Agent via topic)
+# ---------------------------------------------------------------------------
+
+
+class MessageSendRequest(BaseModel):
+    """POST /messages/send request payload.
+
+    Publishes a message to one or more a2a topics (fire-and-forget).
+    The caller is responsible for receiving replies via WebSocket (future).
+    """
+
+    topics: list[str]
+    content: str | dict[str, Any]
+    source: str = "registry-console"
+    timeout: float = 10.0
+
+
+class TopicSendResult(BaseModel):
+    """Delivery result for a single topic in a MessageSendRequest."""
+
+    topic: str
+    success: bool
+    error: Optional[str] = None
+    code: Optional[str] = None
+
+
+class MessageSendResponse(BaseModel):
+    """POST /messages/send response payload."""
+
+    results: list[TopicSendResult]
 
 
 # ---------------------------------------------------------------------------

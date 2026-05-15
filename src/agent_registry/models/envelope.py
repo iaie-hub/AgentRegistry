@@ -4,8 +4,8 @@ Defines the standardized message wrapper (RegistryEnvelope) used for all
 MQ messages in the Agent Registry system.
 """
 
+import time
 import uuid
-from datetime import UTC, datetime
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
@@ -15,8 +15,9 @@ class RegistryEnvelope(BaseModel):
     """Registry 消息通用信封 — wraps all MQ messages with metadata."""
 
     message_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
     source: str
+    seq: int = Field(default=0)
     action: str
     resource_type: str
     payload: dict[str, Any]

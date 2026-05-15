@@ -4,6 +4,7 @@ const routes = [
   { path: '/', redirect: '/agents' },
   { path: '/agents', name: 'agents', component: () => import('../views/AgentListView.vue') },
   { path: '/agents/:id', name: 'agent-detail', component: () => import('../views/AgentDetailView.vue') },
+  { path: '/agents/:id/test', name: 'agent-test', component: () => import('../views/AgentTestView.vue') },
   { path: '/mcp', name: 'mcp', component: () => import('../views/McpPlaceholder.vue') },
   { path: '/skills', name: 'skills', component: () => import('../views/SkillPlaceholder.vue') },
   { path: '/stats', name: 'stats', component: () => import('../views/StatsPlaceholder.vue') },

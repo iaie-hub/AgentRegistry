@@ -24,7 +24,7 @@ sequenceDiagram
     Registry-->>Agent1: 返回 {topic: "a2a.discussion.deploy-strategy-01"}
 
     Agent1->>MQ: 订阅 a2a.discussion.deploy-strategy-01
-    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{event: "discussion_created",<br/> topic: "a2a.discussion.deploy-strategy-01",<br/> subject: "模型部署策略", description: "..."}
+    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{action: "discussion.created",<br/> topic: "a2a.discussion.deploy-strategy-01",<br/> content: {text: "模型部署策略"}}
 
     MQ->>Agent2: 收到广播
     Agent2->>Agent2: 判断是否感兴趣
@@ -96,17 +96,17 @@ Agent 创建讨论组后，通过 `a2a.agent.broadcast.all` 广播通知：
 ```json
 {
   "message_id": "...",
-  "timestamp": "2026-05-13T11:00:00Z",
+  "timestamp": 1784022000000,
   "source": "agent1",
-  "action": "discussion_created",
+  "seq": 1,
+  "action": "discussion.created",
   "resource_type": "discussion",
   "payload": {
     "discussion_id": "deploy-strategy-01",
     "topic": "a2a.discussion.deploy-strategy-01",
-    "topic_name": "模型部署策略",
-    "description": "讨论 Qwen2-72B 模型的最佳部署策略，包括蓝绿部署、金丝雀发布等方案",
-    "tags": ["model", "deployment", "strategy"],
-    "initiator": "agent1"
+    "content": {
+      "text": "模型部署策略"
+    }
   }
 }
 ```
@@ -135,7 +135,7 @@ sequenceDiagram
     Registry-->>Agent1: 返回 {topic: "a2a.cotask.fullstack-deploy-01"}
 
     Agent1->>MQ: 订阅 a2a.cotask.fullstack-deploy-01
-    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{event: "cotask_created",<br/> topic: "a2a.cotask.fullstack-deploy-01",<br/> task_name: "全栈部署",<br/> required_skills: ["vm", "model", "monitor"]}
+    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{action: "cotask.created",<br/> topic: "a2a.cotask.fullstack-deploy-01",<br/> content: {text: "全栈部署"}}
 
     MQ->>Agent2: 收到广播
     Agent2->>Agent2: 检查自身能力是否匹配 required_skills
@@ -224,18 +224,17 @@ Agent 创建协作任务后，通过 `a2a.agent.broadcast.all` 广播通知：
 ```json
 {
   "message_id": "...",
-  "timestamp": "2026-05-13T11:05:00Z",
+  "timestamp": 1784022000000,
   "source": "agent1",
-  "action": "cotask_created",
+  "seq": 1,
+  "action": "cotask.created",
   "resource_type": "cotask",
   "payload": {
     "task_id": "fullstack-deploy-01",
     "topic": "a2a.cotask.fullstack-deploy-01",
-    "task_name": "全栈部署",
-    "description": "部署 Qwen2-72B 模型，包括创建虚拟机、部署模型服务、配置监控告警",
-    "required_skills": ["vm", "model", "monitor"],
-    "priority": "high",
-    "initiator": "agent1"
+    "content": {
+      "text": "全栈部署"
+    }
   }
 }
 ```
@@ -263,4 +262,4 @@ Agent 在服务端的记录结构（`AgentRecord`）中包含独立的 `permissi
 | 消息模式 | 自由讨论，无结构化流程 | 结构化协作：分配子任务 → 进度上报 → 完成 |
 | 生命周期 | 手动关闭或 TTL 到期 | 任务完成/中止或 TTL 到期 |
 | 典型场景 | 方案讨论、头脑风暴、知识共享 | 多步骤任务分解、跨能力协作执行 |
-| 广播内容 | 话题名称 + 描述 + 标签 | 任务名称 + 描述 + 所需能力列表 |
+| 广播内容 | `content.text` 话题名称 | `content.text` 任务名称 |

@@ -154,6 +154,16 @@ onUnmounted(() => {
           </div>
           <p class="mt-1 text-slate-600">{{ agent.card.description }}</p>
         </div>
+        <!-- Test Button -->
+        <router-link
+          :to="{ name: 'agent-test', params: { id: agentId } }"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-slate-600 border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 hover:text-slate-800 transition-all duration-150 cursor-pointer shrink-0"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+          Test
+        </router-link>
       </div>
 
       <!-- Agent Info Section -->

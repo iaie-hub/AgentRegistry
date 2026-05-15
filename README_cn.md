@@ -158,8 +158,7 @@ registry:
 确保 NATS Server 已启动，然后运行注册中心服务：
 
 ```bash
-export PYTHONPATH=src
-python -m agent_registry.main
+PYTHONPATH=src python -m agent_registry.main
 ```
 
 ### 启动前端 UI
@@ -178,8 +177,7 @@ pnpm dev
 
 ```bash
 # 确保在另一个终端中已启动注册中心后端
-export PYTHONPATH=src
-python tests/test_nats_topics.py
+PYTHONPATH=src python tests/test_nats_topics.py
 ```
 
 仅测试特定 Topic：
@@ -227,9 +225,9 @@ python tests/test_nats_topics.py register
 更多详细设计请参考：
 - [架构设计方案](doc/architecture.md) — 系统架构总览
 - [文档导航](doc/registry.md) — 完整文档索引
-- **协议规范**: [命名空间与 Topic](doc/protocol/subjects.md) · [MQ 消息定义](doc/protocol/messages.md)
+- **协议规范**: [命名空间与 Topic](doc/protocol/subjects.md)
 - **Agent 开发**: [注册与心跳](doc/agent/registration.md) · [协作场景](doc/agent/collaboration.md)
-- **注册中心**: [REST API 与 Webhook](doc/registry/api.md) · [内部实现](doc/registry/internal.md)
+- **注册中心**: [REST API 与 Webhook](doc/registry/api_http.md) · [MQ API](doc/registry/api_mq.md) · [内部实现](doc/registry/internal.md)
 - **实战指南**: [完整示例](doc/guide/examples.md) · [配置参考](doc/guide/config.md)
 - [演进规划](doc/roadmap.md)
 

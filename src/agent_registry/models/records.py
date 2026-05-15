@@ -54,6 +54,13 @@ class GroupRecord(BaseModel):
     members: list[str] = []  # list of agent_ids
 
 
+class ParticipantEntry(BaseModel):
+    """A single participant in a discussion or cotask."""
+
+    agent_id: str
+    joined_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class DiscussionRecord(BaseModel):
     """Internal storage record for an active discussion session."""
 
@@ -64,6 +71,7 @@ class DiscussionRecord(BaseModel):
     description: str
     tags: list[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    participants: list[ParticipantEntry] = []
 
 
 class CotaskRecord(BaseModel):
@@ -76,3 +84,4 @@ class CotaskRecord(BaseModel):
     description: str
     required_skills: list[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    participants: list[ParticipantEntry] = []

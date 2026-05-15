@@ -392,6 +392,7 @@ async def discover_agents_by_skill(nc, tag: str) -> list[dict]:
     payload = json.dumps({
         "message_id": str(uuid.uuid4()),
         "source": "orchestrator",
+  "seq": 1,
         "action": "discover",
         "resource_type": "agent",
         "payload": {"filter_skills": [tag]}

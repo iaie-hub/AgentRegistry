@@ -63,17 +63,18 @@ registry.{resource_type}.{action}
 ```python
 from pydantic import BaseModel, Field
 from typing import Any, Optional
-from datetime import datetime
+import time
 import uuid
 
 class RegistryEnvelope(BaseModel):
     """Registry 消息通用信封"""
     message_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
     source: str                    # 发送方标识
+    seq: int = Field(default=0)    # 消息序列号，用于幂等消费
     action: str                    # 动作类型: register, heartbeat, deregister, discover
     resource_type: str             # 资源类型: agent, mcp, skill
-    payload: dict[str, Any]        # 具体业务数据（详见 messages.md）
+    payload: dict[str, Any]        # 具体业务数据（详见 ../registry/api_mq.md）
     reply_to: Optional[str] = None # 响应 subject（NATS request-reply 模式时自动填充）
 ```
 

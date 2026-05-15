@@ -13,6 +13,7 @@ from agent_registry.models.records import (
     CotaskRecord,
     DiscussionRecord,
     GroupRecord,
+    ParticipantEntry,
 )
 
 
@@ -169,6 +170,23 @@ class InMemoryStorage:
         async with self._lock:
             return list(self._discussions.values())
 
+    async def add_discussion_participant(
+        self, discussion_id: str, agent_id: str
+    ) -> bool:
+        """Add a participant to a discussion if not already present.
+
+        Returns True if the participant was added, False if the discussion
+        does not exist or the agent is already a participant.
+        """
+        async with self._lock:
+            record = self._discussions.get(discussion_id)
+            if record is None:
+                return False
+            if any(p.agent_id == agent_id for p in record.participants):
+                return False
+            record.participants.append(ParticipantEntry(agent_id=agent_id))
+            return True
+
     # -----------------------------------------------------------------------
     # Cotask CRUD
     # -----------------------------------------------------------------------
@@ -192,3 +210,20 @@ class InMemoryStorage:
         """Return all stored cotask records."""
         async with self._lock:
             return list(self._cotasks.values())
+
+    async def add_cotask_participant(
+        self, task_id: str, agent_id: str
+    ) -> bool:
+        """Add a participant to a cotask if not already present.
+
+        Returns True if the participant was added, False if the cotask
+        does not exist or the agent is already a participant.
+        """
+        async with self._lock:
+            record = self._cotasks.get(task_id)
+            if record is None:
+                return False
+            if any(p.agent_id == agent_id for p in record.participants):
+                return False
+            record.participants.append(ParticipantEntry(agent_id=agent_id))
+            return True

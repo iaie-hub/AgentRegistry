@@ -12,16 +12,25 @@ Usage:
 
 Each test connects to NATS, publishes a properly formatted RegistryEnvelope
 to the target topic using request-reply, and prints the response.
+
+register test:
+    Registers the agent, subscribes to all assigned topics (unicast/multicast/
+    broadcast), and sends a heartbeat every 60 seconds until interrupted.
+    All received messages are printed to stdout.
 """
 
 import asyncio
 import json
+import logging
 import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+import time
 
 import nats
+
+logger = logging.getLogger("test_nats_topics")
 
 # ---------------------------------------------------------------------------
 # Load configuration from registry.yaml
@@ -54,6 +63,12 @@ def load_test_config() -> dict:
     return substitute(data)
 
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stdout,
+)
+
 _CONFIG = load_test_config()
 
 # Extract NATS connection params
@@ -74,9 +89,11 @@ TOPICS = {
     "discussion_create": _TOPICS_CFG.get("discussion_create", "registry.discussion.create"),
     "discussion_close": _TOPICS_CFG.get("discussion_close", "registry.discussion.close"),
     "discussion_list": _TOPICS_CFG.get("discussion_list", "registry.discussion.list"),
+    "discussion_get": _TOPICS_CFG.get("discussion_get", "registry.discussion.get"),
     "cotask_create": _TOPICS_CFG.get("cotask_create", "registry.cotask.create"),
     "cotask_close": _TOPICS_CFG.get("cotask_close", "registry.cotask.close"),
     "cotask_list": _TOPICS_CFG.get("cotask_list", "registry.cotask.list"),
+    "cotask_get": _TOPICS_CFG.get("cotask_get", "registry.cotask.get"),
 }
 
 REQUEST_TIMEOUT = 5.0  # seconds
@@ -90,8 +107,9 @@ def make_envelope(source: str, action: str, resource_type: str, payload: dict,
     """Build a RegistryEnvelope-compatible JSON message."""
     envelope = {
         "message_id": str(uuid.uuid4()),
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": int(time.time() * 1000),
         "source": source,
+        "seq": 1,
         "action": action,
         "resource_type": resource_type,
         "payload": payload,
@@ -134,7 +152,7 @@ async def connect_nats() -> nats.aio.client.Client:
 # ---------------------------------------------------------------------------
 # Test Payloads
 # ---------------------------------------------------------------------------
-TEST_AGENT_ID = f"test-agent-{uuid.uuid4().hex[:8]}"
+TEST_AGENT_ID = "test-agent-fixed-001"
 
 
 def get_agent_payload(agent_id: str) -> dict:
@@ -225,12 +243,58 @@ async def send_fire_and_forget(nc: nats.aio.client.Client, subject: str,
 # ---------------------------------------------------------------------------
 # Individual topic test functions
 # ---------------------------------------------------------------------------
+async def _send_heartbeat(nc: nats.aio.client.Client, agent_id: str) -> None:
+    """Send a single heartbeat (fire-and-forget)."""
+    await send_fire_and_forget(
+        nc, TOPICS["heartbeat"],
+        source=agent_id, action="heartbeat",
+        resource_type="agent",
+        payload={
+            "agent_id": agent_id,
+            "status": "online",
+            "load": {
+                "cpu": 35.2,
+                "memory": 1024.0,
+                "active_task_count": 3,
+            },
+        },
+    )
+    logger.info(f"[heartbeat] sent for {agent_id} (fire-and-forget)")
+
+
+async def _heartbeat_loop(nc: nats.aio.client.Client, agent_id: str) -> None:
+    """Send a heartbeat every 60 seconds until cancelled."""
+    while True:
+        await _send_heartbeat(nc, agent_id)
+        await asyncio.sleep(60)
+
+
+def _make_topic_message_handler(topic: str):
+    """Return an async NATS message handler that pretty-prints received messages."""
+    async def handler(msg):
+        print(f"\n{'='*60}")
+        print(f"  [RECEIVED] topic: {topic}")
+        print(f"{'='*60}")
+        try:
+            parsed = json.loads(msg.data)
+            print(json.dumps(parsed, indent=2, ensure_ascii=False))
+        except Exception:
+            print(f"  Raw: {msg.data.decode('utf-8', errors='replace')}")
+        print()
+    return handler
+
+
 async def test_register(nc: nats.aio.client.Client) -> str | None:
     """Test: registry.agent.register — register a new agent.
-    Generates a unique agent_id on each call.
+
+    After a successful registration:
+    - Subscribes to all topics returned by the Registry (unicast, multicast,
+      broadcast) and prints every received message.
+    - Sends a heartbeat immediately and then every 60 seconds.
+    - Runs until interrupted with Ctrl+C (when invoked as a standalone test).
+
+    Uses the fixed TEST_AGENT_ID for consistent cross-run identification.
     """
-    global TEST_AGENT_ID
-    TEST_AGENT_ID = f"test-agent-{uuid.uuid4().hex[:8]}"
     payload = get_agent_payload(TEST_AGENT_ID)
 
     resp = await send_and_wait_reply(
@@ -239,30 +303,69 @@ async def test_register(nc: nats.aio.client.Client) -> str | None:
         resource_type="agent", payload=payload,
     )
     print_result(TOPICS["register"], resp)
+
+    if resp is None:
+        return TEST_AGENT_ID
+
+    # Parse assigned topics from the registration response
+    try:
+        parsed = json.loads(resp)
+        assigned_topics: dict = (
+            parsed.get("payload", {}).get("topics")
+            or parsed.get("topics")
+            or {}
+        )
+    except Exception:
+        assigned_topics = {}
+
+    if assigned_topics:
+        # Subscribe to unicast
+        unicast = assigned_topics.get("unicast")
+        if unicast:
+            await nc.subscribe(unicast, cb=_make_topic_message_handler(unicast))
+            logger.info(f"[register] subscribed to UNICAST: {unicast}")
+
+        # Subscribe to multicast groups
+        multicasts = assigned_topics.get("multicast", [])
+        if isinstance(multicasts, str):
+            multicasts = [multicasts]
+        for topic in multicasts:
+            await nc.subscribe(topic, cb=_make_topic_message_handler(topic))
+            logger.info(f"[register] subscribed to MULTICAST: {topic}")
+
+        # Subscribe to broadcast
+        broadcast = assigned_topics.get("broadcast")
+        if broadcast:
+            await nc.subscribe(broadcast, cb=_make_topic_message_handler(broadcast))
+            logger.info(f"[register] subscribed to BROADCAST: {broadcast}")
+    else:
+        logger.info("[register] no topics returned by Registry — skipping subscriptions")
+
+    # Send first heartbeat immediately, then schedule periodic ones
+    await _send_heartbeat(nc, TEST_AGENT_ID)
+    heartbeat_task = asyncio.create_task(_heartbeat_loop(nc, TEST_AGENT_ID))
+
+    # When run as a standalone test, keep alive until Ctrl+C
+    if len(sys.argv) > 1 and sys.argv[1] == "register":
+        logger.info("\n🚀 Agent registered and listening. Press Ctrl+C to exit.\n")
+        try:
+            while True:
+                await asyncio.sleep(1)
+        except (asyncio.CancelledError, KeyboardInterrupt):
+            pass
+        finally:
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
+    else:
+        # In full-suite mode: let the heartbeat task run in the background;
+        # the caller (run_all) is responsible for draining/closing.
+        # Store the task so run_all can cancel it at the end.
+        test_register._heartbeat_task = heartbeat_task  # type: ignore[attr-defined]
+
     return TEST_AGENT_ID
-
-
-
-async def test_heartbeat(nc: nats.aio.client.Client) -> None:
-    """Test: registry.agent.heartbeat — send a heartbeat (fire-and-forget)."""
-    await send_fire_and_forget(
-        nc, TOPICS["heartbeat"],
-        source=TEST_AGENT_ID, action="heartbeat",
-        resource_type="agent",
-        payload={
-            "agent_id": TEST_AGENT_ID,
-            "status": "online",
-            "load": {
-                "cpu_percent": 35.2,
-                "memory_percent": 62.1,
-                "active_tasks": 3,
-            },
-        },
-    )
-    # Give the Registry a moment to process
-    await asyncio.sleep(0.5)
-    print_result(TOPICS["heartbeat"], None)
-    print("  ℹ️  Heartbeat is fire-and-forget — no reply is expected.")
 
 
 async def test_discover(nc: nats.aio.client.Client) -> None:
@@ -277,7 +380,22 @@ async def test_discover(nc: nats.aio.client.Client) -> None:
 
 
 async def test_discussion_create(nc: nats.aio.client.Client) -> str | None:
-    """Test: registry.discussion.create — create a discussion session."""
+    """Test: registry.discussion.create — create a discussion session.
+
+    On success, the Registry broadcasts a discussion.created notification to
+    a2a.agent.broadcast.all (per doc/agent/collaboration.md §1.5).
+    The test subscribes to the broadcast topic before sending the request
+    so it can capture and display the Registry-emitted broadcast.
+    """
+    # Subscribe to broadcast to capture the Registry notification
+    broadcast_topic = "a2a.agent.broadcast.all"
+    broadcast_msgs: list[bytes] = []
+
+    async def _on_broadcast(msg):
+        broadcast_msgs.append(msg.data)
+
+    broadcast_sub = await nc.subscribe(broadcast_topic, cb=_on_broadcast)
+
     resp = await send_and_wait_reply(
         nc, TOPICS["discussion_create"],
         source=TEST_AGENT_ID, action="discussion_create",
@@ -289,6 +407,22 @@ async def test_discussion_create(nc: nats.aio.client.Client) -> str | None:
         },
     )
     print_result(TOPICS["discussion_create"], resp)
+
+    # Give Registry a moment to publish the broadcast
+    await asyncio.sleep(0.5)
+    await broadcast_sub.unsubscribe()
+
+    if broadcast_msgs:
+        print(f"\n{'='*60}")
+        print(f"  [BROADCAST] {broadcast_topic}")
+        print(f"{'='*60}")
+        for raw in broadcast_msgs:
+            try:
+                print(json.dumps(json.loads(raw), indent=2, ensure_ascii=False))
+            except Exception:
+                print(f"  Raw: {raw.decode('utf-8', errors='replace')}")
+        print()
+
     if resp:
         try:
             parsed = json.loads(resp)
@@ -308,6 +442,17 @@ async def test_discussion_list(nc: nats.aio.client.Client) -> None:
     print_result(TOPICS["discussion_list"], resp)
 
 
+async def test_discussion_get(nc: nats.aio.client.Client, discussion_id: str) -> None:
+    """Test: registry.discussion.get — get a single discussion with participants."""
+    resp = await send_and_wait_reply(
+        nc, TOPICS["discussion_get"],
+        source="test-client", action="discussion_get",
+        resource_type="collaboration",
+        payload={"discussion_id": discussion_id},
+    )
+    print_result(TOPICS["discussion_get"], resp)
+
+
 async def test_discussion_close(nc: nats.aio.client.Client, discussion_id: str) -> None:
     """Test: registry.discussion.close — close an existing discussion."""
     resp = await send_and_wait_reply(
@@ -320,7 +465,22 @@ async def test_discussion_close(nc: nats.aio.client.Client, discussion_id: str) 
 
 
 async def test_cotask_create(nc: nats.aio.client.Client) -> str | None:
-    """Test: registry.cotask.create — create a collaborative task."""
+    """Test: registry.cotask.create — create a collaborative task.
+
+    On success, the Registry broadcasts a cotask.created notification to
+    a2a.agent.broadcast.all (per doc/agent/collaboration.md §2.5).
+    The test subscribes to the broadcast topic before sending the request
+    so it can capture and display the Registry-emitted broadcast.
+    """
+    # Subscribe to broadcast to capture the Registry notification
+    broadcast_topic = "a2a.agent.broadcast.all"
+    broadcast_msgs: list[bytes] = []
+
+    async def _on_broadcast(msg):
+        broadcast_msgs.append(msg.data)
+
+    broadcast_sub = await nc.subscribe(broadcast_topic, cb=_on_broadcast)
+
     resp = await send_and_wait_reply(
         nc, TOPICS["cotask_create"],
         source=TEST_AGENT_ID, action="cotask_create",
@@ -332,6 +492,22 @@ async def test_cotask_create(nc: nats.aio.client.Client) -> str | None:
         },
     )
     print_result(TOPICS["cotask_create"], resp)
+
+    # Give Registry a moment to publish the broadcast
+    await asyncio.sleep(0.5)
+    await broadcast_sub.unsubscribe()
+
+    if broadcast_msgs:
+        print(f"\n{'='*60}")
+        print(f"  [BROADCAST] {broadcast_topic}")
+        print(f"{'='*60}")
+        for raw in broadcast_msgs:
+            try:
+                print(json.dumps(json.loads(raw), indent=2, ensure_ascii=False))
+            except Exception:
+                print(f"  Raw: {raw.decode('utf-8', errors='replace')}")
+        print()
+
     if resp:
         try:
             parsed = json.loads(resp)
@@ -349,6 +525,17 @@ async def test_cotask_list(nc: nats.aio.client.Client) -> None:
         resource_type="collaboration", payload={},
     )
     print_result(TOPICS["cotask_list"], resp)
+
+
+async def test_cotask_get(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Test: registry.cotask.get — get a single cotask with participants."""
+    resp = await send_and_wait_reply(
+        nc, TOPICS["cotask_get"],
+        source="test-client", action="cotask_get",
+        resource_type="collaboration",
+        payload={"task_id": task_id},
+    )
+    print_result(TOPICS["cotask_get"], resp)
 
 
 async def test_cotask_close(nc: nats.aio.client.Client, task_id: str) -> None:
@@ -381,7 +568,6 @@ async def test_deregister(nc: nats.aio.client.Client) -> None:
 # ---------------------------------------------------------------------------
 SINGLE_TESTS = {
     "register": lambda nc: test_register(nc),
-    "heartbeat": lambda nc: test_heartbeat(nc),
     "discover": lambda nc: test_discover(nc),
     "deregister": lambda nc: test_deregister(nc),
     "discussion_create": lambda nc: test_discussion_create(nc),
@@ -400,29 +586,37 @@ async def run_all(nc: nats.aio.client.Client) -> None:
     print(f"  Test Agent ID: {TEST_AGENT_ID}")
     print("🚀" * 20)
 
-    # 1. Register agent
+    # 1. Register agent (also subscribes to assigned topics and starts heartbeat)
     await test_register(nc)
 
-    # 2. Send heartbeat
-    await test_heartbeat(nc)
-
-    # 3. Discover agents
+    # 2. Discover agents
     await test_discover(nc)
 
-    # 4. Discussion lifecycle
+    # 3. Discussion lifecycle
     discussion_id = await test_discussion_create(nc)
     await test_discussion_list(nc)
     if discussion_id:
+        await test_discussion_get(nc, discussion_id)
         await test_discussion_close(nc, discussion_id)
 
-    # 5. Cotask lifecycle
+    # 4. Cotask lifecycle
     task_id = await test_cotask_create(nc)
     await test_cotask_list(nc)
     if task_id:
+        await test_cotask_get(nc, task_id)
         await test_cotask_close(nc, task_id)
 
-    # 6. Deregister agent (cleanup)
+    # 5. Deregister agent (cleanup)
     await test_deregister(nc)
+
+    # Cancel background heartbeat task if still running
+    heartbeat_task = getattr(test_register, "_heartbeat_task", None)
+    if heartbeat_task and not heartbeat_task.done():
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
 
     print("\n✅ All topic tests completed!")
 
@@ -431,17 +625,28 @@ async def run_single(nc: nats.aio.client.Client, test_name: str) -> None:
     """Run a single test by name."""
     if test_name in SINGLE_TESTS:
         await SINGLE_TESTS[test_name](nc)
+    elif test_name == "discussion_get":
+        disc_id = await test_discussion_create(nc)
+        if disc_id:
+            await test_discussion_get(nc, disc_id)
     elif test_name == "discussion_close":
         disc_id = await test_discussion_create(nc)
         if disc_id:
             await test_discussion_close(nc, disc_id)
+    elif test_name == "cotask_get":
+        tid = await test_cotask_create(nc)
+        if tid:
+            await test_cotask_get(nc, tid)
     elif test_name == "cotask_close":
         tid = await test_cotask_create(nc)
         if tid:
             await test_cotask_close(nc, tid)
     else:
         print(f"❌ Unknown test: '{test_name}'")
-        print(f"   Available: {', '.join(list(SINGLE_TESTS.keys()) + ['discussion_close', 'cotask_close'])}")
+        available = list(SINGLE_TESTS.keys()) + [
+            "discussion_get", "discussion_close", "cotask_get", "cotask_close"
+        ]
+        print(f"   Available: {', '.join(available)}")
         sys.exit(1)
 
 

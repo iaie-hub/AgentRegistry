@@ -15,7 +15,6 @@
 | 文档 | 说明 |
 |------|------|
 | [消息命名空间与 Topic 规范](protocol/subjects.md) | Subject 命名规则、Topic 分配策略（单播/组播/广播）、NATS Stream 配置 |
-| [MQ 消息定义](protocol/messages.md) | 所有 Registry MQ 消息的完整 Payload 结构定义 |
 
 ### Agent 开发手册 (`agent/`)
 
@@ -28,7 +27,8 @@
 
 | 文档 | 说明 |
 |------|------|
-| [RESTful API 与 Webhook 代理](registry/api.md) | REST API 接口文档、Webhook Egress 消息代理机制 |
+| [RESTful API 与 Webhook 代理](registry/api_http.md) | REST API 接口文档（Agent、协作查询、消息发送）、Webhook Egress 消息代理机制 |
+| [MQ API 定义](registry/api_mq.md) | 所有 MQ Subject 的完整消息格式、参与者追踪机制、错误响应格式 |
 | [Registry 内部实现](registry/internal.md) | MQ 适配器抽象层、内部存储策略、错误处理与容错 |
 
 ### 实战指南 (`guide/`)

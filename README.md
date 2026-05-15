@@ -158,8 +158,7 @@ registry:
 Ensure NATS server is running, then start the registry service:
 
 ```bash
-export PYTHONPATH=src
-python -m agent_registry.main
+PYTHONPATH=src python -m agent_registry.main
 ```
 
 ### Running the Frontend UI
@@ -178,8 +177,7 @@ You can use the integration test script to verify all NATS topics. The script co
 
 ```bash
 # Ensure Registry backend is running in another terminal
-export PYTHONPATH=src
-python tests/test_nats_topics.py
+PYTHONPATH=src python tests/test_nats_topics.py
 ```
 
 To test a specific topic only:
@@ -206,8 +204,7 @@ A mock agent script is provided to simulate the full lifecycle and A2A (Agent-to
 
 1. **Start the Mock Agent**:
    ```bash
-   export PYTHONPATH=src
-   python tests/mock_agent.py
+   PYTHONPATH=src python tests/mock_agent.py
    ```
    *The agent will print its assigned Unicast, Multicast, and Broadcast topics and start listening.*
 
@@ -227,9 +224,9 @@ A mock agent script is provided to simulate the full lifecycle and A2A (Agent-to
 For detailed design specifications, please refer to:
 - [Architecture Design](doc/architecture.md) — System architecture overview
 - [Document Index](doc/registry.md) — Full documentation navigation
-- **Protocol**: [Subjects & Topics](doc/protocol/subjects.md) · [MQ Messages](doc/protocol/messages.md)
+- **Protocol**: [Subjects & Topics](doc/protocol/subjects.md)
 - **Agent**: [Registration & Heartbeat](doc/agent/registration.md) · [Collaboration](doc/agent/collaboration.md)
-- **Registry**: [REST API & Webhook](doc/registry/api.md) · [Internals](doc/registry/internal.md)
+- **Registry**: [REST API & Webhook](doc/registry/api_http.md) · [MQ API](doc/registry/api_mq.md) · [Internals](doc/registry/internal.md)
 - **Guide**: [Examples](doc/guide/examples.md) · [Configuration](doc/guide/config.md)
 - [Roadmap](doc/roadmap.md)
 

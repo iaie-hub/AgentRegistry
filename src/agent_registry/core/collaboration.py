@@ -1,10 +1,16 @@
 """CollaborationManager for Discussion and Cotask lifecycle management.
 
-Handles creation, closure, and listing of discussion sessions and
-collaborative tasks. Subscribes to configurable discussion and cotask
-subjects on startup.
+Handles creation, closure, listing, and detail queries for discussion sessions
+and collaborative tasks. Also subscribes to the a2a.discussion.* and
+a2a.cotask.* wildcard topics to track participant join/leave events.
+
+Participant tracking:
+  - When an agent publishes {action: "join"} to a2a.discussion.{id} or
+    a2a.cotask.{id}, the Registry records the agent_id and joined_at timestamp.
+  - When an agent publishes {action: "leave"}, the participant is removed.
 """
 
+import json
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -13,7 +19,12 @@ from typing import Any
 from agent_registry.core.storage import InMemoryStorage
 from agent_registry.models.config import TopicsConfig
 from agent_registry.models.envelope import RegistryEnvelope
-from agent_registry.models.messages import CotaskCreateResponse, DiscussionCreateResponse
+from agent_registry.models.messages import (
+    CotaskCreateResponse,
+    CotaskGetResponse,
+    DiscussionCreateResponse,
+    DiscussionGetResponse,
+)
 from agent_registry.models.records import CotaskRecord, DiscussionRecord
 from agent_registry.mq.adapter import MQAdapter
 
@@ -23,8 +34,9 @@ logger = logging.getLogger(__name__)
 class CollaborationManager:
     """Manages Discussion and Cotask collaboration sessions.
 
-    Subscribes to configurable discussion and cotask subjects,
-    handles create/close/list operations, and enforces agent permissions.
+    Subscribes to configurable discussion and cotask management subjects,
+    handles create/close/list/get operations, enforces agent permissions,
+    and tracks participants via wildcard subscriptions on the a2a topics.
     """
 
     def __init__(
@@ -38,26 +50,27 @@ class CollaborationManager:
         self._topics = topics or TopicsConfig()
 
     async def start(self) -> None:
-        """Subscribe to discussion and cotask subjects."""
-        await self._mq.subscribe(
-            self._topics.discussion_create, self._on_discussion_create
+        """Subscribe to all discussion, cotask, and participant-tracking subjects."""
+        # Management plane — registry.discussion.*
+        await self._mq.subscribe(self._topics.discussion_create, self._on_discussion_create)
+        await self._mq.subscribe(self._topics.discussion_close, self._on_discussion_close)
+        await self._mq.subscribe(self._topics.discussion_list, self._on_discussion_list)
+        await self._mq.subscribe(self._topics.discussion_get, self._on_discussion_get)
+
+        # Management plane — registry.cotask.*
+        await self._mq.subscribe(self._topics.cotask_create, self._on_cotask_create)
+        await self._mq.subscribe(self._topics.cotask_close, self._on_cotask_close)
+        await self._mq.subscribe(self._topics.cotask_list, self._on_cotask_list)
+        await self._mq.subscribe(self._topics.cotask_get, self._on_cotask_get)
+
+        # Data plane — track join/leave on a2a.discussion.* and a2a.cotask.*
+        await self._mq.subscribe("a2a.discussion.*", self._on_discussion_message)
+        await self._mq.subscribe("a2a.cotask.*", self._on_cotask_message)
+
+        logger.info(
+            "CollaborationManager started — subscribed to discussion, cotask, "
+            "and participant-tracking subjects"
         )
-        await self._mq.subscribe(
-            self._topics.discussion_close, self._on_discussion_close
-        )
-        await self._mq.subscribe(
-            self._topics.discussion_list, self._on_discussion_list
-        )
-        await self._mq.subscribe(
-            self._topics.cotask_create, self._on_cotask_create
-        )
-        await self._mq.subscribe(
-            self._topics.cotask_close, self._on_cotask_close
-        )
-        await self._mq.subscribe(
-            self._topics.cotask_list, self._on_cotask_list
-        )
-        logger.info("CollaborationManager started — subscribed to discussion and cotask subjects")
 
     # -----------------------------------------------------------------------
     # Discussion handlers
@@ -70,19 +83,17 @@ class CollaborationManager:
 
         Checks agent permissions, generates a discussion_id, allocates a topic
         following the pattern a2a.discussion.{discussion_id}, stores the record,
-        and returns the response.
+        and broadcasts a discussion.created notification.
         """
         agent_id = envelope.source
         agent_record = await self._storage.get_agent(agent_id)
 
-        # Check permissions — deny if agent exists and permission is disabled
         if agent_record and not agent_record.permissions.allow_create_discussion:
             return DiscussionCreateResponse(
                 success=False,
                 error="PERMISSION_DENIED: agent not allowed to create discussions",
             )
 
-        # Validate payload
         topic_name = envelope.payload.get("topic_name")
         description = envelope.payload.get("description")
         if not topic_name or not description:
@@ -91,11 +102,9 @@ class CollaborationManager:
                 error="topic_name and description are required",
             )
 
-        # Generate discussion_id and topic
         discussion_id = f"disc-{uuid.uuid4().hex[:8]}"
         topic = f"a2a.discussion.{discussion_id}"
 
-        # Store record
         record = DiscussionRecord(
             discussion_id=discussion_id,
             topic=topic,
@@ -109,9 +118,23 @@ class CollaborationManager:
 
         logger.info(
             "Discussion created: id=%s topic=%s creator=%s",
-            discussion_id,
-            topic,
-            agent_id,
+            discussion_id, topic, agent_id,
+        )
+
+        # Broadcast discussion.created notification per doc/agent/collaboration.md §1.5
+        broadcast_envelope = RegistryEnvelope(
+            source=agent_id,
+            action="discussion.created",
+            resource_type="discussion",
+            payload={
+                "discussion_id": discussion_id,
+                "topic": topic,
+                "content": {"text": topic_name},
+            },
+        )
+        await self._mq.publish(
+            "a2a.agent.broadcast.all",
+            broadcast_envelope.model_dump_json().encode(),
         )
 
         return DiscussionCreateResponse(
@@ -126,9 +149,7 @@ class CollaborationManager:
         """Close (remove) a discussion."""
         discussion_id = envelope.payload.get("discussion_id")
         if not discussion_id:
-            return DiscussionCreateResponse(
-                success=False, error="discussion_id is required"
-            )
+            return DiscussionCreateResponse(success=False, error="discussion_id is required")
 
         removed = await self._storage.remove_discussion(discussion_id)
         if not removed:
@@ -143,12 +164,29 @@ class CollaborationManager:
     async def handle_discussion_list(
         self, envelope: RegistryEnvelope
     ) -> dict[str, Any]:
-        """List all active discussions."""
+        """List all active discussions with full detail including participants."""
         discussions = await self._storage.list_discussions()
         return {
             "discussions": [d.model_dump() for d in discussions],
             "total": len(discussions),
         }
+
+    async def handle_discussion_get(
+        self, envelope: RegistryEnvelope
+    ) -> DiscussionGetResponse:
+        """Get a single discussion record by discussion_id."""
+        discussion_id = envelope.payload.get("discussion_id")
+        if not discussion_id:
+            return DiscussionGetResponse(success=False, error="discussion_id is required")
+
+        record = await self._storage.get_discussion(discussion_id)
+        if not record:
+            return DiscussionGetResponse(
+                success=False,
+                error=f"Discussion '{discussion_id}' not found",
+            )
+
+        return DiscussionGetResponse(success=True, discussion=record.model_dump())
 
     # -----------------------------------------------------------------------
     # Cotask handlers
@@ -161,19 +199,17 @@ class CollaborationManager:
 
         Checks agent permissions, generates a task_id, allocates a topic
         following the pattern a2a.cotask.{task_id}, stores the record,
-        and returns the response.
+        and broadcasts a cotask.created notification.
         """
         agent_id = envelope.source
         agent_record = await self._storage.get_agent(agent_id)
 
-        # Check permissions — deny if agent exists and permission is disabled
         if agent_record and not agent_record.permissions.allow_create_cotask:
             return CotaskCreateResponse(
                 success=False,
                 error="PERMISSION_DENIED: agent not allowed to create cotasks",
             )
 
-        # Validate payload
         task_name = envelope.payload.get("task_name")
         description = envelope.payload.get("description")
         if not task_name or not description:
@@ -182,11 +218,9 @@ class CollaborationManager:
                 error="task_name and description are required",
             )
 
-        # Generate task_id and topic
         task_id = f"task-{uuid.uuid4().hex[:8]}"
         topic = f"a2a.cotask.{task_id}"
 
-        # Store record
         record = CotaskRecord(
             task_id=task_id,
             topic=topic,
@@ -200,16 +234,26 @@ class CollaborationManager:
 
         logger.info(
             "Cotask created: id=%s topic=%s creator=%s",
-            task_id,
-            topic,
-            agent_id,
+            task_id, topic, agent_id,
         )
 
-        return CotaskCreateResponse(
-            success=True,
-            task_id=task_id,
-            topic=topic,
+        # Broadcast cotask.created notification per doc/agent/collaboration.md §2.5
+        broadcast_envelope = RegistryEnvelope(
+            source=agent_id,
+            action="cotask.created",
+            resource_type="cotask",
+            payload={
+                "task_id": task_id,
+                "topic": topic,
+                "content": {"text": task_name},
+            },
         )
+        await self._mq.publish(
+            "a2a.agent.broadcast.all",
+            broadcast_envelope.model_dump_json().encode(),
+        )
+
+        return CotaskCreateResponse(success=True, task_id=task_id, topic=topic)
 
     async def handle_cotask_close(
         self, envelope: RegistryEnvelope
@@ -217,9 +261,7 @@ class CollaborationManager:
         """Close (remove) a cotask."""
         task_id = envelope.payload.get("task_id")
         if not task_id:
-            return CotaskCreateResponse(
-                success=False, error="task_id is required"
-            )
+            return CotaskCreateResponse(success=False, error="task_id is required")
 
         removed = await self._storage.remove_cotask(task_id)
         if not removed:
@@ -234,15 +276,111 @@ class CollaborationManager:
     async def handle_cotask_list(
         self, envelope: RegistryEnvelope
     ) -> dict[str, Any]:
-        """List all active cotasks."""
+        """List all active cotasks with full detail including participants."""
         cotasks = await self._storage.list_cotasks()
         return {
             "cotasks": [c.model_dump() for c in cotasks],
             "total": len(cotasks),
         }
 
+    async def handle_cotask_get(
+        self, envelope: RegistryEnvelope
+    ) -> CotaskGetResponse:
+        """Get a single cotask record by task_id."""
+        task_id = envelope.payload.get("task_id")
+        if not task_id:
+            return CotaskGetResponse(success=False, error="task_id is required")
+
+        record = await self._storage.get_cotask(task_id)
+        if not record:
+            return CotaskGetResponse(
+                success=False,
+                error=f"Cotask '{task_id}' not found",
+            )
+
+        return CotaskGetResponse(success=True, cotask=record.model_dump())
+
     # -----------------------------------------------------------------------
-    # MQ message handlers (internal callbacks)
+    # Participant tracking — data plane wildcard subscriptions
+    # -----------------------------------------------------------------------
+
+    async def _on_discussion_message(self, msg: Any) -> None:
+        """Track join/leave events on a2a.discussion.{discussion_id}."""
+        subject: str = getattr(msg, "subject", "") or ""
+        # Extract discussion_id from subject: a2a.discussion.<id>
+        parts = subject.split(".")
+        if len(parts) < 3:
+            return
+        discussion_id = parts[2]
+
+        try:
+            body = json.loads(msg.data)
+        except Exception:
+            return
+
+        action = body.get("action")
+        agent_id = body.get("agent_id") or body.get("source")
+        if not agent_id:
+            return
+
+        if action == "join":
+            added = await self._storage.add_discussion_participant(discussion_id, agent_id)
+            if added:
+                logger.info(
+                    "Discussion participant joined: discussion=%s agent=%s",
+                    discussion_id, agent_id,
+                )
+        elif action == "leave":
+            record = await self._storage.get_discussion(discussion_id)
+            if record:
+                async with self._storage._lock:  # noqa: SLF001
+                    record.participants = [
+                        p for p in record.participants if p.agent_id != agent_id
+                    ]
+                logger.info(
+                    "Discussion participant left: discussion=%s agent=%s",
+                    discussion_id, agent_id,
+                )
+
+    async def _on_cotask_message(self, msg: Any) -> None:
+        """Track join/leave events on a2a.cotask.{task_id}."""
+        subject: str = getattr(msg, "subject", "") or ""
+        parts = subject.split(".")
+        if len(parts) < 3:
+            return
+        task_id = parts[2]
+
+        try:
+            body = json.loads(msg.data)
+        except Exception:
+            return
+
+        action = body.get("action")
+        agent_id = body.get("agent_id") or body.get("source")
+        if not agent_id:
+            return
+
+        if action == "join":
+            added = await self._storage.add_cotask_participant(task_id, agent_id)
+            if added:
+                logger.info(
+                    "Cotask participant joined: task=%s agent=%s",
+                    task_id, agent_id,
+                )
+        elif action == "leave":
+            record = await self._storage.get_cotask(task_id)
+            if record:
+                async with self._storage._lock:  # noqa: SLF001
+                    record.participants = [
+                        p for p in record.participants if p.agent_id != agent_id
+                    ]
+                logger.info(
+                    "Cotask participant left: task=%s agent=%s",
+                    task_id, agent_id,
+                )
+
+    # -----------------------------------------------------------------------
+    # MQ message handlers (internal callbacks — management plane)
     # -----------------------------------------------------------------------
 
     async def _on_discussion_create(self, msg: Any) -> None:
@@ -260,6 +398,11 @@ class CollaborationManager:
         response = await self.handle_discussion_list(envelope)
         await self._reply(msg, envelope, "discussion_list_response", response)
 
+    async def _on_discussion_get(self, msg: Any) -> None:
+        envelope = RegistryEnvelope.model_validate_json(msg.data)
+        response = await self.handle_discussion_get(envelope)
+        await self._reply(msg, envelope, "discussion_get_response", response.model_dump())
+
     async def _on_cotask_create(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_cotask_create(envelope)
@@ -275,6 +418,15 @@ class CollaborationManager:
         response = await self.handle_cotask_list(envelope)
         await self._reply(msg, envelope, "cotask_list_response", response)
 
+    async def _on_cotask_get(self, msg: Any) -> None:
+        envelope = RegistryEnvelope.model_validate_json(msg.data)
+        response = await self.handle_cotask_get(envelope)
+        await self._reply(msg, envelope, "cotask_get_response", response.model_dump())
+
+    # -----------------------------------------------------------------------
+    # Reply helper
+    # -----------------------------------------------------------------------
+
     @staticmethod
     def _get_reply_subject(msg: Any, envelope: RegistryEnvelope) -> str | None:
         """Determine the reply subject for a message.
@@ -289,8 +441,13 @@ class CollaborationManager:
             return reply
         return None
 
-    async def _reply(self, msg: Any, envelope: RegistryEnvelope,
-                     action: str, payload: dict[str, Any]) -> None:
+    async def _reply(
+        self,
+        msg: Any,
+        envelope: RegistryEnvelope,
+        action: str,
+        payload: dict[str, Any],
+    ) -> None:
         """Send a reply envelope if a reply subject is available."""
         reply_to = self._get_reply_subject(msg, envelope)
         if reply_to:

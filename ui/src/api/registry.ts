@@ -31,3 +31,30 @@ export async function updatePermissions(
   const { data } = await api.patch(`/agents/${agentId}/permissions`, permissions)
   return data
 }
+
+// ---------------------------------------------------------------------------
+// Message Send
+// ---------------------------------------------------------------------------
+
+export interface TopicSendResult {
+  topic: string
+  success: boolean
+  error?: string
+  code?: string
+}
+
+export interface MessageSendResponse {
+  results: TopicSendResult[]
+}
+
+export async function sendMessage(payload: {
+  topics: string[]
+  content: string
+  source?: string
+}): Promise<MessageSendResponse> {
+  const { data } = await api.post('/messages/send', {
+    source: 'registry-console',
+    ...payload,
+  })
+  return data
+}

@@ -65,6 +65,8 @@ def _make_agent_record(agent_id: str = "agent-1") -> AgentRecord:
 @pytest.fixture
 def mock_mq() -> AsyncMock:
     mq = AsyncMock()
+    # new_inbox is a sync method — return a plain string, not a coroutine
+    mq.new_inbox = lambda: "_INBOX.test"
     # Default: return a valid envelope response
     mq.request = AsyncMock(
         return_value=json.dumps(

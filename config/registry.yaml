@@ -19,9 +19,11 @@ registry:
     discussion_create: registry.discussion.create
     discussion_close: registry.discussion.close
     discussion_list: registry.discussion.list
+    discussion_get: registry.discussion.get
     cotask_create: registry.cotask.create
     cotask_close: registry.cotask.close
     cotask_list: registry.cotask.list
+    cotask_get: registry.cotask.get
 
   api:
     enabled: true
