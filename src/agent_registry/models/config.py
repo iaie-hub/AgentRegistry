@@ -8,7 +8,7 @@ from pydantic import BaseModel
 class HeartbeatConfig(BaseModel):
     """Heartbeat and health check configuration."""
 
-    ttl: int = 30000  # Agent heartbeat TTL (ms)
+    ttl: int = 150000  # Agent heartbeat TTL (ms) — must be > agent send interval with margin
     check_interval: int = 10000  # Health check interval (ms)
     cleanup_delay: int = 1800000  # Offline agent cleanup delay (ms)
 

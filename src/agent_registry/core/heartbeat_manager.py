@@ -173,6 +173,7 @@ class HeartbeatManager:
         )
         event_envelope = RegistryEnvelope(
             source="registry",
+            message_type="event",
             action="event",
             resource_type="agent",
             payload=event.model_dump(),

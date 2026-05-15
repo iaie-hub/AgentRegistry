@@ -91,14 +91,19 @@ class TestStart:
         self, manager: CollaborationManager, mock_mq: AsyncMock
     ):
         await manager.start()
-        assert mock_mq.subscribe.call_count == 6
+        # 4 discussion management + 4 cotask management + 2 data-plane wildcards = 10
+        assert mock_mq.subscribe.call_count == 10
         subjects = [call.args[0] for call in mock_mq.subscribe.call_args_list]
         assert "registry.discussion.create" in subjects
         assert "registry.discussion.close" in subjects
         assert "registry.discussion.list" in subjects
+        assert "registry.discussion.get" in subjects
         assert "registry.cotask.create" in subjects
         assert "registry.cotask.close" in subjects
         assert "registry.cotask.list" in subjects
+        assert "registry.cotask.get" in subjects
+        assert "a2a.discussion.*" in subjects
+        assert "a2a.cotask.*" in subjects
 
 
 # ---------------------------------------------------------------------------
@@ -479,9 +484,11 @@ class TestMQHandlers:
 
         await manager._on_discussion_create(msg)
 
-        mock_mq.publish.assert_called_once()
-        call_args = mock_mq.publish.call_args
-        assert call_args.args[0] == "_INBOX.reply123"
+        # publish is called twice: once for the broadcast, once for the reply
+        assert mock_mq.publish.call_count == 2
+        # The last call must be the reply to the inbox
+        last_call_args = mock_mq.publish.call_args
+        assert last_call_args.args[0] == "_INBOX.reply123"
 
     async def test_on_cotask_create_replies(
         self, manager: CollaborationManager, mock_mq: AsyncMock
@@ -502,14 +509,16 @@ class TestMQHandlers:
 
         await manager._on_cotask_create(msg)
 
-        mock_mq.publish.assert_called_once()
-        call_args = mock_mq.publish.call_args
-        assert call_args.args[0] == "_INBOX.reply456"
+        # publish is called twice: once for the broadcast, once for the reply
+        assert mock_mq.publish.call_count == 2
+        # The last call must be the reply to the inbox
+        last_call_args = mock_mq.publish.call_args
+        assert last_call_args.args[0] == "_INBOX.reply456"
 
     async def test_on_message_no_reply_subject(
         self, manager: CollaborationManager, mock_mq: AsyncMock
     ):
-        """When msg.reply is falsy, no reply is published."""
+        """When msg.reply is falsy and no reply_to in envelope, only the broadcast is published."""
         envelope = RegistryEnvelope(
             source="agent-1",
             action="create",
@@ -525,4 +534,7 @@ class TestMQHandlers:
 
         await manager._on_discussion_create(msg)
 
-        mock_mq.publish.assert_not_called()
+        # Only the broadcast publish is called; no reply publish
+        mock_mq.publish.assert_called_once()
+        call_args = mock_mq.publish.call_args
+        assert call_args.args[0] == "a2a.agent.broadcast.all"

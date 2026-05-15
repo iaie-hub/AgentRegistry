@@ -5,16 +5,35 @@ const api = axios.create({
   baseURL: '/api/v1',
 })
 
-export interface DiscoverResponse {
-  agents: AgentRecord[]
+// ---------------------------------------------------------------------------
+// Shared pagination types
+// ---------------------------------------------------------------------------
+
+export interface PaginationParams {
+  page?: number
+  page_size?: number
+}
+
+export interface PaginatedResponse {
+  count: number
   total: number
+  page: number
+  page_size: number
+}
+
+// ---------------------------------------------------------------------------
+// Agent APIs
+// ---------------------------------------------------------------------------
+
+export interface DiscoverResponse extends PaginatedResponse {
+  agents: AgentRecord[]
 }
 
 export async function fetchAgents(params?: {
   skills?: string
   status?: string
   mac?: string
-}): Promise<DiscoverResponse> {
+} & PaginationParams): Promise<DiscoverResponse> {
   const { data } = await api.get('/agents', { params })
   return data
 }
@@ -56,5 +75,68 @@ export async function sendMessage(payload: {
     source: 'registry-console',
     ...payload,
   })
+  return data
+}
+
+// ---------------------------------------------------------------------------
+// Discussion APIs
+// ---------------------------------------------------------------------------
+
+export interface ParticipantEntry {
+  agent_id: string
+  joined_at: string
+}
+
+export interface DiscussionRecord {
+  discussion_id: string
+  topic: string
+  creator_id: string
+  topic_name: string
+  description: string
+  tags: string[]
+  created_at: string
+  participants: ParticipantEntry[]
+}
+
+export interface DiscussionsResponse extends PaginatedResponse {
+  discussions: DiscussionRecord[]
+}
+
+export async function fetchDiscussions(params?: PaginationParams): Promise<DiscussionsResponse> {
+  const { data } = await api.get('/discussions', { params })
+  return data
+}
+
+export async function fetchDiscussion(discussionId: string): Promise<DiscussionRecord> {
+  const { data } = await api.get(`/discussions/${discussionId}`)
+  return data
+}
+
+// ---------------------------------------------------------------------------
+// Cotask APIs
+// ---------------------------------------------------------------------------
+
+export interface CotaskRecord {
+  task_id: string
+  topic: string
+  creator_id: string
+  task_name: string
+  description: string
+  required_skills: string[]
+  created_at: string
+  participants: ParticipantEntry[]
+}
+
+export interface CotasksResponse extends PaginatedResponse {
+  cotasks: CotaskRecord[]
+}
+
+export async function fetchCotasks(params?: PaginationParams): Promise<CotasksResponse> {
+  const { data } = await api.get('/cotasks', { params })
+  return data
+}
+
+export async function fetchCotask(taskId: string): Promise<CotaskRecord> {
+  const { data } = await api.get(`/cotasks/${taskId}`)
   return data
 }

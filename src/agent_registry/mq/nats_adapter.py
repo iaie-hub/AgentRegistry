@@ -202,20 +202,41 @@ class NatsJetStreamAdapter(MQAdapter):
 
         if effective_durable and self._js is not None:
             # Use JetStream durable push consumer for incremental consumption.
+            # First try to subscribe normally (creates the consumer if it doesn't
+            # exist). If the consumer already exists and is bound to a previous
+            # subscription (e.g. after a crash/restart), bind to it instead.
             from nats.js.api import ConsumerConfig, DeliverPolicy
-            config = ConsumerConfig(
+            consumer_config = ConsumerConfig(
                 durable_name=effective_durable,
                 deliver_policy=DeliverPolicy.NEW,
                 ack_policy="explicit",
                 filter_subject=subject,
             )
-            sub = await self._js.subscribe(
-                subject,
-                cb=logging_handler,
-                durable=effective_durable,
-                manual_ack=True,
-                config=config,
-            )
+            try:
+                sub = await self._js.subscribe(
+                    subject,
+                    cb=logging_handler,
+                    durable=effective_durable,
+                    manual_ack=True,
+                    config=consumer_config,
+                )
+            except Exception as e:
+                if "already bound" in str(e).lower():
+                    # Consumer exists from a previous run — bind to it directly.
+                    sub = await self._js.subscribe(
+                        subject,
+                        cb=logging_handler,
+                        durable=effective_durable,
+                        manual_ack=True,
+                        bind=True,
+                    )
+                    logger.info(
+                        "mq_subscribe_durable_rebound",
+                        subject=subject,
+                        durable=effective_durable,
+                    )
+                else:
+                    raise
             logger.info(
                 "mq_subscribe_durable",
                 subject=subject,

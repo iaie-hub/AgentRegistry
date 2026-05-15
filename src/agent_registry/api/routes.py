@@ -127,13 +127,27 @@ async def discover_agents(
     skills: Optional[str] = Query(None, description="Comma-separated skill tags"),
     status: Optional[str] = Query(None, description="Filter by agent status"),
     mac: Optional[str] = Query(None, description="Filter by MAC address"),
+    page: int = Query(1, ge=1, description="Page number (1-based)"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
 ):
-    """Discover registered agents with optional filters."""
-    _require_mq(request)
-    try:
-        return await _get_agent_service(request).discover(skills=skills, status=status, mac=mac)
-    except (MQUnavailableError, MQTimeoutError) as exc:
-        raise _mq_error_to_http(exc)
+    """Discover registered agents with optional filters and pagination.
+
+    Reads directly from InMemoryStorage — no MQ round-trip required.
+    Available even when the MQ backend is disconnected.
+    """
+    result = await _get_agent_service(request).discover(skills=skills, status=status, mac=mac)
+    agents = result.get("agents", [])
+    total = result.get("total", len(agents))
+    start = (page - 1) * page_size
+    end = start + page_size
+    page_agents = agents[start:end]
+    return {
+        "agents": page_agents,
+        "count": len(page_agents),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @router.get("/agents/{agent_id}")
@@ -191,12 +205,23 @@ async def send_message(request: Request, body: MessageSendRequest):
 
 
 @router.get("/discussions")
-async def list_discussions(request: Request):
-    """List all active discussion sessions with participants."""
+async def list_discussions(
+    request: Request,
+    page: int = Query(1, ge=1, description="Page number (1-based)"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
+):
+    """List all active discussion sessions with participants, with pagination."""
     discussions = await request.app.state.storage.list_discussions()
+    total = len(discussions)
+    start = (page - 1) * page_size
+    end = start + page_size
+    page_items = discussions[start:end]
     return {
-        "discussions": [d.model_dump() for d in discussions],
-        "total": len(discussions),
+        "discussions": [d.model_dump() for d in page_items],
+        "count": len(page_items),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
     }
 
 
@@ -213,12 +238,23 @@ async def get_discussion(request: Request, discussion_id: str):
 
 
 @router.get("/cotasks")
-async def list_cotasks(request: Request):
-    """List all active collaborative tasks with participants."""
+async def list_cotasks(
+    request: Request,
+    page: int = Query(1, ge=1, description="Page number (1-based)"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
+):
+    """List all active collaborative tasks with participants, with pagination."""
     cotasks = await request.app.state.storage.list_cotasks()
+    total = len(cotasks)
+    start = (page - 1) * page_size
+    end = start + page_size
+    page_items = cotasks[start:end]
     return {
-        "cotasks": [c.model_dump() for c in cotasks],
-        "total": len(cotasks),
+        "cotasks": [c.model_dump() for c in page_items],
+        "count": len(page_items),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
     }
 
 

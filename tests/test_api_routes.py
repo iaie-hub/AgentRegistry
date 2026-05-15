@@ -72,9 +72,11 @@ def mock_mq() -> AsyncMock:
         return_value=json.dumps(
             {
                 "message_id": "resp-1",
+                "request_id": "req-1",
+                "message_type": "res",
                 "timestamp": "2026-01-01T00:00:00Z",
                 "source": "registry-01",
-                "action": "register_response",
+                "action": "register",
                 "resource_type": "agent",
                 "payload": {"success": True, "registration_id": "reg-123"},
             }
@@ -191,9 +193,11 @@ class TestDeregisterAgent:
         mock_mq.request.return_value = json.dumps(
             {
                 "message_id": "resp-2",
+                "request_id": "req-2",
+                "message_type": "res",
                 "timestamp": "2026-01-01T00:00:00Z",
                 "source": "registry-01",
-                "action": "deregister_response",
+                "action": "deregister",
                 "resource_type": "agent",
                 "payload": {"success": True},
             }
@@ -218,16 +222,7 @@ class TestDeregisterAgent:
 
 class TestDiscoverAgents:
     def test_discover_no_filters(self, client: TestClient, mock_mq: AsyncMock):
-        mock_mq.request.return_value = json.dumps(
-            {
-                "message_id": "resp-3",
-                "timestamp": "2026-01-01T00:00:00Z",
-                "source": "registry-01",
-                "action": "discover_response",
-                "resource_type": "agent",
-                "payload": {"agents": [], "total": 0},
-            }
-        ).encode()
+        # discover queries storage directly, no MQ round-trip
         response = client.get("/api/v1/agents")
         assert response.status_code == 200
         data = response.json()
@@ -237,64 +232,36 @@ class TestDiscoverAgents:
     def test_discover_with_skills_filter(
         self, client: TestClient, mock_mq: AsyncMock
     ):
-        mock_mq.request.return_value = json.dumps(
-            {
-                "message_id": "resp-4",
-                "timestamp": "2026-01-01T00:00:00Z",
-                "source": "registry-01",
-                "action": "discover_response",
-                "resource_type": "agent",
-                "payload": {"agents": [{"agent_id": "a1"}], "total": 1},
-            }
-        ).encode()
+        # discover queries storage directly; MQ is not called
         response = client.get("/api/v1/agents?skills=vm,network")
         assert response.status_code == 200
-        # Verify the MQ request was called with correct payload
-        call_args = mock_mq.request.call_args
-        sent_data = json.loads(call_args[0][1])
-        assert sent_data["payload"]["filter_skills"] == ["vm", "network"]
+        data = response.json()
+        assert "agents" in data
+        assert "total" in data
+        mock_mq.request.assert_not_called()
 
     def test_discover_with_status_filter(
         self, client: TestClient, mock_mq: AsyncMock
     ):
-        mock_mq.request.return_value = json.dumps(
-            {
-                "message_id": "resp-5",
-                "timestamp": "2026-01-01T00:00:00Z",
-                "source": "registry-01",
-                "action": "discover_response",
-                "resource_type": "agent",
-                "payload": {"agents": [], "total": 0},
-            }
-        ).encode()
         response = client.get("/api/v1/agents?status=online")
         assert response.status_code == 200
-        call_args = mock_mq.request.call_args
-        sent_data = json.loads(call_args[0][1])
-        assert sent_data["payload"]["filter_status"] == "online"
+        data = response.json()
+        assert "agents" in data
+        mock_mq.request.assert_not_called()
 
     def test_discover_with_mac_filter(
         self, client: TestClient, mock_mq: AsyncMock
     ):
-        mock_mq.request.return_value = json.dumps(
-            {
-                "message_id": "resp-6",
-                "timestamp": "2026-01-01T00:00:00Z",
-                "source": "registry-01",
-                "action": "discover_response",
-                "resource_type": "agent",
-                "payload": {"agents": [], "total": 0},
-            }
-        ).encode()
         response = client.get("/api/v1/agents?mac=AA:BB:CC:DD:EE:01")
         assert response.status_code == 200
-        call_args = mock_mq.request.call_args
-        sent_data = json.loads(call_args[0][1])
-        assert sent_data["payload"]["filter_mac"] == "AA:BB:CC:DD:EE:01"
+        data = response.json()
+        assert "agents" in data
+        mock_mq.request.assert_not_called()
 
     def test_discover_mq_unavailable(self, client_no_mq: TestClient):
+        # discover uses storage directly, so MQ unavailability does not affect it
         response = client_no_mq.get("/api/v1/agents")
-        assert response.status_code == 503
+        assert response.status_code == 200
 
 
 # ---------------------------------------------------------------------------

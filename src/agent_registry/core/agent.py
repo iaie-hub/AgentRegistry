@@ -76,6 +76,7 @@ class AgentService:
         inbox = self._mq.new_inbox()
         envelope = RegistryEnvelope(
             source="rest-gateway",
+            message_type="req",
             action=subject.split(".")[-1],
             resource_type="agent",
             payload=payload,
@@ -104,6 +105,7 @@ class AgentService:
         """
         envelope = RegistryEnvelope(
             source="rest-gateway",
+            message_type="req",
             action=action,
             resource_type="agent",
             payload=payload,
@@ -156,7 +158,10 @@ class AgentService:
         status: Optional[str] = None,
         mac: Optional[str] = None,
     ) -> dict:
-        """Query registered agents via MQ with optional filters.
+        """Query registered agents directly from storage with optional filters.
+
+        This avoids an MQ round-trip for discovery, preventing the Registry from
+        initiating active broadcasts while relying on stored heartbeat data.
 
         Args:
             skills: Comma-separated skill tag string (e.g. "vm,network").
@@ -166,16 +171,19 @@ class AgentService:
         Returns:
             Response payload dict containing agents list and total count.
         """
-        payload: dict[str, Any] = {}
-        if skills:
-            payload["filter_skills"] = [s.strip() for s in skills.split(",")]
-        if status:
-            payload["filter_status"] = status
-        if mac:
-            payload["filter_mac"] = mac
+        filter_skills = [s.strip() for s in skills.split(",")] if skills else None
 
-        subject = self._subject("registry.agent.discover", "agent_discover")
-        return await self._mq_request(subject, payload)
+        # Query storage directly
+        agents = await self._storage.filter_agents(
+            skills=filter_skills,
+            status=status,
+            mac=mac,
+        )
+
+        return {
+            "agents": [a.model_dump() for a in agents],
+            "total": len(agents),
+        }
 
     # -----------------------------------------------------------------------
     # Direct-storage operations

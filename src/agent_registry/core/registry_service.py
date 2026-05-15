@@ -82,8 +82,11 @@ class RegistryService:
 
     async def _on_register(self, msg) -> None:
         """Handle incoming registration messages from NATS."""
+        envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+            agent_id = envelope.payload.get("agent_id", "<unknown>")
+            logger.info("Processing register request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_register(envelope)
         except Exception as e:
             logger.warning("Failed to process registration message: %s", e)
@@ -93,20 +96,28 @@ class RegistryService:
 
         response_envelope = RegistryEnvelope(
             source="registry",
-            action="register_response",
+            request_id=envelope.request_id if envelope else None,
+            message_type="res",
+            action="register",
             resource_type="agent",
             payload=response.model_dump(),
         )
-        reply_to = self._get_reply_subject(msg, envelope)
+        reply_to = self._get_reply_subject(msg, envelope) if envelope else None
         if reply_to:
+            logger.debug("Sending register response to reply_to='%s' success=%s", reply_to, response.success)
             await self._mq.publish(
                 reply_to, response_envelope.model_dump_json().encode()
             )
+        else:
+            logger.debug("No reply_to for register request, response not sent")
 
     async def _on_deregister(self, msg) -> None:
         """Handle incoming deregistration messages from NATS."""
+        envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+            agent_id = envelope.payload.get("agent_id", "<unknown>")
+            logger.info("Processing deregister request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_deregister(envelope)
         except Exception as e:
             logger.warning("Failed to process deregistration message: %s", e)
@@ -116,20 +127,33 @@ class RegistryService:
 
         response_envelope = RegistryEnvelope(
             source="registry",
-            action="deregister_response",
+            request_id=envelope.request_id if envelope else None,
+            message_type="res",
+            action="deregister",
             resource_type="agent",
             payload=response.model_dump(),
         )
-        reply_to = self._get_reply_subject(msg, envelope)
+        reply_to = self._get_reply_subject(msg, envelope) if envelope else None
         if reply_to:
+            logger.debug("Sending deregister response to reply_to='%s' success=%s", reply_to, response.success)
             await self._mq.publish(
                 reply_to, response_envelope.model_dump_json().encode()
             )
+        else:
+            logger.debug("No reply_to for deregister request, response not sent")
 
     async def _on_discover(self, msg) -> None:
         """Handle incoming discovery messages from NATS."""
+        envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+            filter_skills = envelope.payload.get("filter_skills")
+            filter_status = envelope.payload.get("filter_status")
+            filter_mac = envelope.payload.get("filter_mac")
+            logger.info(
+                "Processing discover request: source='%s' filter_skills=%s filter_status=%s filter_mac=%s",
+                envelope.source, filter_skills, filter_status, filter_mac,
+            )
             response = await self.handle_discover(envelope)
         except Exception as e:
             logger.warning("Failed to process discovery message: %s", e)
@@ -137,15 +161,20 @@ class RegistryService:
 
         response_envelope = RegistryEnvelope(
             source="registry",
-            action="discover_response",
+            request_id=envelope.request_id if envelope else None,
+            message_type="res",
+            action="discover",
             resource_type="agent",
             payload=response.model_dump(),
         )
-        reply_to = self._get_reply_subject(msg, envelope)
+        reply_to = self._get_reply_subject(msg, envelope) if envelope else None
         if reply_to:
+            logger.debug("Sending discover response to reply_to='%s' total=%d", reply_to, response.total)
             await self._mq.publish(
                 reply_to, response_envelope.model_dump_json().encode()
             )
+        else:
+            logger.debug("No reply_to for discover request, response not sent")
 
     # -----------------------------------------------------------------------
     # Core Logic
@@ -164,6 +193,7 @@ class RegistryService:
         try:
             card = AgentCard(**envelope.payload)
         except Exception as e:
+            logger.warning("Invalid AgentCard in register payload: %s", e)
             return AgentRegisterResponse(
                 success=False, error=f"Invalid AgentCard: {e}"
             )
@@ -175,13 +205,19 @@ class RegistryService:
 
         # Compute group ID from skill tags + MAC
         group_id = self._topic_allocator.compute_group_id(all_tags, card.mac)
+        logger.debug(
+            "Computed group_id='%s' for agent='%s' tags=%s mac='%s'",
+            group_id, card.agent_id, all_tags, card.mac,
+        )
 
         # Check for existing agent (idempotent re-registration)
         existing = await self._storage.get_agent(card.agent_id)
 
         if existing:
+            logger.debug("Agent '%s' already registered, handling re-registration", card.agent_id)
             return await self._handle_reregistration(existing, card, all_tags, group_id)
         else:
+            logger.debug("New agent '%s', handling first-time registration", card.agent_id)
             return await self._handle_new_registration(card, all_tags, group_id)
 
     async def _handle_reregistration(
@@ -200,6 +236,8 @@ class RegistryService:
             old_tags, existing.card.mac
         )
 
+        group_changed = old_group_id != group_id
+
         # Allocate topics with new group
         topics = self._topic_allocator.allocate_topics(card.agent_id, group_id)
 
@@ -209,13 +247,18 @@ class RegistryService:
         existing.last_seen = datetime.now(UTC)
 
         # If group changed, update membership
-        if old_group_id != group_id:
+        if group_changed:
+            logger.info(
+                "Agent '%s' group changed during re-registration: old='%s' new='%s'",
+                card.agent_id, old_group_id, group_id,
+            )
             await self._storage.remove_member_from_group(
                 old_group_id, card.agent_id
             )
             # Ensure new group exists
             new_group = await self._storage.get_group(group_id)
             if not new_group:
+                logger.debug("Creating new group '%s' for agent '%s'", group_id, card.agent_id)
                 new_group = GroupRecord(
                     group_id=group_id,
                     topic=f"a2a.agent.group.{group_id}",
@@ -231,13 +274,15 @@ class RegistryService:
         await self._storage.put_agent(card.agent_id, existing)
 
         logger.info(
-            "Agent '%s' re-registered (group_changed=%s)",
+            "Agent '%s' re-registered (group_changed=%s) unicast='%s'",
             card.agent_id,
-            old_group_id != group_id,
+            group_changed,
+            topics.unicast,
         )
 
         # Re-register with WebhookEgress if agent uses HTTP transport
         if card.transport == "http" and card.endpoint and self._egress:
+            logger.debug("Re-registering HTTP agent '%s' with WebhookEgress endpoint='%s'", card.agent_id, card.endpoint)
             await self._egress.unregister_agent(card.agent_id)
             await self._egress.register_agent(
                 card.agent_id, card.endpoint, topics.unicast
@@ -300,6 +345,7 @@ class RegistryService:
         )
         event_envelope = RegistryEnvelope(
             source="registry",
+            message_type="event",
             action="event",
             resource_type="agent",
             payload=event.model_dump(),
@@ -368,6 +414,7 @@ class RegistryService:
         )
         event_envelope = RegistryEnvelope(
             source="registry",
+            message_type="event",
             action="event",
             resource_type="agent",
             payload=event.model_dump(),

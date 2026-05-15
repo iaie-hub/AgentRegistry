@@ -11,13 +11,13 @@ REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读�
 | POST | `/api/v1/agents/register` | Agent 注册 | MQ `registry.agent.register` |
 | POST | `/api/v1/agents/heartbeat` | Agent 心跳 | MQ `registry.agent.heartbeat` |
 | POST | `/api/v1/agents/deregister` | Agent 注销 | MQ `registry.agent.deregister` |
-| GET | `/api/v1/agents` | 查询 Agent 列表 | MQ `registry.agent.discover` |
+| GET | `/api/v1/agents` | 查询 Agent 列表（支持分页） | 直接读取存储 |
 | GET | `/api/v1/agents/{agent_id}` | 查询单个 Agent | 直接读取存储 |
 | PATCH | `/api/v1/agents/{agent_id}/permissions` | 更新 Agent 协作权限 | 直接写入存储 |
 | POST | `/api/v1/messages/send` | 向指定 Topic 发送消息 | MQ Publish |
-| GET | `/api/v1/discussions` | 查询所有讨论组 | 直接读取存储 |
+| GET | `/api/v1/discussions` | 查询所有讨论组（支持分页） | 直接读取存储 |
 | GET | `/api/v1/discussions/{discussion_id}` | 查询单个讨论组（含参与者） | 直接读取存储 |
-| GET | `/api/v1/cotasks` | 查询所有协作任务 | 直接读取存储 |
+| GET | `/api/v1/cotasks` | 查询所有协作任务（支持分页） | 直接读取存储 |
 | GET | `/api/v1/cotasks/{task_id}` | 查询单个协作任务（含参与者） | 直接读取存储 |
 
 ---
@@ -119,18 +119,23 @@ Agent 主动注销，释放 Topic 资源。
 
 **Query Parameters:**
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `skills` | string（逗号分隔） | 按技能标签过滤（AND 逻辑），如 `skills=vm,network` |
-| `status` | string | 按状态过滤：`online` / `idle` / `busy` / `offline` |
-| `mac` | string | 按机器 MAC 地址过滤 |
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `skills` | string（逗号分隔） | — | 按技能标签过滤（AND 逻辑），如 `skills=vm,network` |
+| `status` | string | — | 按状态过滤：`online` / `idle` / `busy` / `offline` |
+| `mac` | string | — | 按机器 MAC 地址过滤 |
+| `page` | integer | `1` | 页码，从 1 开始 |
+| `page_size` | integer | `20` | 每页条数，最大 `100` |
 
 **Response 200:**
 
 ```json
 {
   "agents": [ /* AgentRecord 列表 */ ],
-  "total": 3
+  "count": 5,
+  "total": 42,
+  "page": 1,
+  "page_size": 20
 }
 ```
 
@@ -207,7 +212,14 @@ Agent 主动注销，释放 Topic 资源。
 
 **`GET /api/v1/discussions`**
 
-返回所有活跃讨论组，包含参与者列表。
+返回所有活跃讨论组，包含参与者列表。支持分页。
+
+**Query Parameters:**
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `page` | integer | `1` | 页码，从 1 开始 |
+| `page_size` | integer | `20` | 每页条数，最大 `100` |
 
 **Response 200:**
 
@@ -228,7 +240,10 @@ Agent 主动注销，释放 Topic 资源。
       ]
     }
   ],
-  "total": 1
+  "count": 1,
+  "total": 8,
+  "page": 1,
+  "page_size": 20
 }
 ```
 
@@ -248,7 +263,14 @@ Agent 主动注销，释放 Topic 资源。
 
 **`GET /api/v1/cotasks`**
 
-返回所有活跃协作任务，包含参与者列表。
+返回所有活跃协作任务，包含参与者列表。支持分页。
+
+**Query Parameters:**
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `page` | integer | `1` | 页码，从 1 开始 |
+| `page_size` | integer | `20` | 每页条数，最大 `100` |
 
 **Response 200:**
 
@@ -269,7 +291,10 @@ Agent 主动注销，释放 Topic 资源。
       ]
     }
   ],
-  "total": 1
+  "count": 1,
+  "total": 5,
+  "page": 1,
+  "page_size": 20
 }
 ```
 

@@ -15,8 +15,7 @@
 {
   "message_id": "550e8400-e29b-41d4-a716-446655440000",
   "timestamp": 1784022000000,
-  "source": "<发送方 agent_id 或 'registry'>",
-  "seq": 1,
+  "source": "agent-001", // 必填，发送方的 agent_id。如果消息是 Registry 发送，则为 "registry"。
   "seq": 1,
   "action": "<操作名称>",
   "resource_type": "<资源类型>",
@@ -693,13 +692,81 @@ class CotaskCreateResponse(BaseModel):
 
 ---
 
-## 8. 参与者追踪（数据面旁路监听）
+## 8. Agent 间直接通信（数据面）
+
+注册成功后，Registry 在响应中返回 `TopicAssignment`，包含三类通信 Topic。Agent 订阅这些 Topic 后，可直接与其他 Agent 通信；消息**不经过 Registry 转发**，Registry 仅旁路监听 `a2a.discussion.*` 和 `a2a.cotask.*` 以追踪参与者状态。
+
+### 8.1 单播（Unicast）
+
+**Subject:** `a2a.agent.unicast.{agent_id}`  
+**模式:** Publish（点对点，仅目标 Agent 收到）  
+**Topic 来源:** 注册响应 `topics.unicast` 字段
+
+**消息示例:**
+
+```json
+{
+  "action": "task_request",
+  "agent_id": "agent-001",
+  "content": { "text": "请帮我创建一台 4C8G 虚拟机" }
+}
+```
+
+---
+
+### 8.2 组播（Multicast）
+
+**Subject:** `a2a.agent.group.{group_id}`  
+**模式:** Publish（组内广播，发送给同技能组的所有 Agent）  
+**Topic 来源:** 注册响应 `topics.multicast[0]` 字段  
+**group_id 生成规则:** `grp-{SHA256(sorted_unique_skill_tags + "@" + mac)[:12]}`
+
+**消息示例:**
+
+```json
+{
+  "action": "group_notify",
+  "agent_id": "agent-001",
+  "content": { "text": "组内通知：新的 VM 任务已创建" }
+}
+```
+
+---
+
+### 8.3 广播（Broadcast）
+
+**Subject:** `a2a.agent.broadcast.all`  
+**模式:** Publish（全量广播，发送给所有在线 Agent）  
+**Topic 来源:** 注册响应 `topics.broadcast` 字段；Registry 也使用此 Topic 主动发布协作通知
+
+**Registry 自动发布的广播消息：**
+
+| 触发事件 | `action` 字段 |
+|---------|---------------|
+| 讨论组创建成功（`registry.discussion.create`） | `discussion.created` |
+| 协作任务创建成功（`registry.cotask.create`） | `cotask.created` |
+
+**消息示例（Agent 自定义广播）:**
+
+```json
+{
+  "action": "announce",
+  "agent_id": "agent-001",
+  "content": { "text": "我已上线，具备 vm/iaas 技能" }
+}
+```
+
+---
+
+## 9. 参与者追踪（数据面旁路监听）
 
 Registry 订阅 `a2a.discussion.*` 和 `a2a.cotask.*` 通配符，自动追踪参与者的加入和离开。Agent 无需向 Registry 发送额外请求，只需在对应 Topic 上发布标准消息即可。
 
 ### 加入讨论组 / 协作任务
 
-Agent 向 `a2a.discussion.{discussion_id}` 或 `a2a.cotask.{task_id}` 发布：
+**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cotask.{task_id}`  
+**模式:** Publish（Fire-and-Forget）  
+**action:** `join`
 
 ```json
 {
@@ -713,6 +780,10 @@ Registry 收到后自动将 `agent-002` 及当前时间戳记录到对应 Record
 
 ### 离开讨论组 / 协作任务
 
+**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cotask.{task_id}`  
+**模式:** Publish（Fire-and-Forget）  
+**action:** `leave`
+
 ```json
 {
   "action": "leave",
@@ -724,7 +795,7 @@ Registry 收到后自动从 `participants` 列表中移除该 Agent。
 
 ---
 
-## 9. MCP 注册消息（后续扩展）
+## 10. MCP 注册消息（后续扩展）
 
 **Subject:** `registry.mcp.register`
 **模式:** Request-Reply
@@ -743,7 +814,7 @@ class MCPRegisterPayload(BaseModel):
     tools: list[MCPToolSchema] = []
 ```
 
-## 10. MCP 调用消息（后续扩展）
+## 11. MCP 调用消息（后续扩展）
 
 **Subject:** `registry.mcp.invoke`
 **模式:** Request-Reply
@@ -770,7 +841,7 @@ class MCPInvokeResponse(BaseModel):
     duration_ms: Optional[int] = None
 ```
 
-## 11. Skill 注册消息（后续扩展）
+## 12. Skill 注册消息（后续扩展）
 
 **Subject:** `registry.skill.register`
 **模式:** Request-Reply
@@ -789,7 +860,7 @@ class SkillRegisterPayload(BaseModel):
     tags: list[str] = []
 ```
 
-## 12. Skill 调用消息（后续扩展）
+## 13. Skill 调用消息（后续扩展）
 
 **Subject:** `registry.skill.invoke`
 **模式:** Request-Reply

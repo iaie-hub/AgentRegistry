@@ -48,6 +48,7 @@ class MessageService:
         for topic in req.topics:
             envelope = RegistryEnvelope(
                 source=req.source,
+                message_type="req",
                 action="send",
                 resource_type="message",
                 payload={

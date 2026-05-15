@@ -284,19 +284,19 @@ onMounted(async () => {
         </div>
 
         <!-- Text input + send button -->
-        <div class="flex items-end gap-2">
+        <div class="relative">
           <textarea
             v-model="inputText"
             rows="3"
             placeholder="Type a message… (⌘ Enter to send)"
-            class="flex-1 resize-none text-sm text-slate-800 placeholder-slate-400 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            class="w-full resize-none text-sm text-slate-800 placeholder-slate-400 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 pb-12 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
             :disabled="sending"
             @keydown="handleKeydown"
           />
           <button
-            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-200 cursor-pointer shrink-0 self-end"
+            class="absolute bottom-2 right-2 inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-200 cursor-pointer"
             :class="inputText.trim() && selectedTopic && !sending
-              ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+              ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
               : 'bg-slate-100 text-slate-400 cursor-not-allowed'"
             :disabled="!inputText.trim() || !selectedTopic || sending"
             @click="submitMessage"
@@ -305,11 +305,9 @@ onMounted(async () => {
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
             </svg>
-            <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="22" y1="2" x2="11" y2="13" />
-              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
-            Send
           </button>
         </div>
       </div>

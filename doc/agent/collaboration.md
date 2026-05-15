@@ -56,6 +56,13 @@ sequenceDiagram
 **请求 Payload:**
 
 ```python
+class ConversationMessage(BaseModel):
+    """对话消息条目，用于携带触发协作的原始对话上下文"""
+    role: Literal["user", "assistant", "system"]  # 消息角色
+    content: str                                   # 消息内容
+    timestamp: Optional[datetime] = None           # 消息时间戳（可选）
+    agent_id: Optional[str] = None                 # 发送方 Agent ID（可选）
+
 class DiscussionCreatePayload(BaseModel):
     """registry.discussion.create 请求体"""
     topic_name: str                        # 讨论主题名称
@@ -63,6 +70,7 @@ class DiscussionCreatePayload(BaseModel):
     tags: list[str] = []                   # 讨论标签（便于其他 Agent 判断是否感兴趣）
     max_participants: Optional[int] = None # 最大参与人数（None=不限）
     ttl: Optional[int] = None              # 讨论组存活时间(ms)，None=手动关闭
+    conversation: list[ConversationMessage] = []  # 触发本次讨论的原始对话内容，用于可视化
 ```
 
 **响应 Payload:**
@@ -175,6 +183,7 @@ class CotaskCreatePayload(BaseModel):
     max_participants: Optional[int] = None # 最大协作人数
     ttl: Optional[int] = None              # 任务存活时间(ms)
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    conversation: list[ConversationMessage] = []  # 触发本次协作任务的原始对话内容，用于可视化
 ```
 
 **响应 Payload:**

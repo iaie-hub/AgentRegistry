@@ -107,6 +107,8 @@ class TestRegistryEnvelope:
         env = RegistryEnvelope(**self._valid_envelope_kwargs())
         assert env.source == "test-agent"
         assert env.message_id  # auto-generated UUID
+        assert env.request_id  # auto-generated UUID
+        assert env.message_type == "req"  # default
 
     @pytest.mark.parametrize("field", ["source", "action", "resource_type"])
     def test_non_empty_required_fields(self, field):
@@ -125,6 +127,33 @@ class TestRegistryEnvelope:
     def test_explicit_message_id_empty_rejected(self):
         with pytest.raises(ValidationError, match="non-empty"):
             RegistryEnvelope(**self._valid_envelope_kwargs(message_id=""))
+
+    def test_message_type_res(self):
+        env = RegistryEnvelope(**self._valid_envelope_kwargs(message_type="res"))
+        assert env.message_type == "res"
+
+    def test_message_type_event(self):
+        env = RegistryEnvelope(**self._valid_envelope_kwargs(message_type="event"))
+        assert env.message_type == "event"
+        assert env.request_id is not None  # auto-generated UUID for each event
+
+    def test_request_id_propagated_to_response(self):
+        """Simulate req → res: response copies request_id from request."""
+        req = RegistryEnvelope(**self._valid_envelope_kwargs())
+        res = RegistryEnvelope(
+            source="registry",
+            request_id=req.request_id,
+            message_type="res",
+            action=req.action,
+            resource_type=req.resource_type,
+            payload={"success": True},
+        )
+        assert res.request_id == req.request_id
+        assert res.message_id != req.message_id  # each message has its own ID
+
+    def test_invalid_message_type_rejected(self):
+        with pytest.raises(ValidationError):
+            RegistryEnvelope(**self._valid_envelope_kwargs(message_type="unknown"))
 
 
 # ---------------------------------------------------------------------------

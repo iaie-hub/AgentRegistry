@@ -124,6 +124,7 @@ class CollaborationManager:
         # Broadcast discussion.created notification per doc/agent/collaboration.md §1.5
         broadcast_envelope = RegistryEnvelope(
             source=agent_id,
+            message_type="event",
             action="discussion.created",
             resource_type="discussion",
             payload={
@@ -240,6 +241,7 @@ class CollaborationManager:
         # Broadcast cotask.created notification per doc/agent/collaboration.md §2.5
         broadcast_envelope = RegistryEnvelope(
             source=agent_id,
+            message_type="event",
             action="cotask.created",
             resource_type="cotask",
             payload={
@@ -386,42 +388,42 @@ class CollaborationManager:
     async def _on_discussion_create(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_discussion_create(envelope)
-        await self._reply(msg, envelope, "discussion_create_response", response.model_dump())
+        await self._reply(msg, envelope, "discussion_create", response.model_dump())
 
     async def _on_discussion_close(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_discussion_close(envelope)
-        await self._reply(msg, envelope, "discussion_close_response", response.model_dump())
+        await self._reply(msg, envelope, "discussion_close", response.model_dump())
 
     async def _on_discussion_list(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_discussion_list(envelope)
-        await self._reply(msg, envelope, "discussion_list_response", response)
+        await self._reply(msg, envelope, "discussion_list", response)
 
     async def _on_discussion_get(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_discussion_get(envelope)
-        await self._reply(msg, envelope, "discussion_get_response", response.model_dump())
+        await self._reply(msg, envelope, "discussion_get", response.model_dump())
 
     async def _on_cotask_create(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_cotask_create(envelope)
-        await self._reply(msg, envelope, "cotask_create_response", response.model_dump())
+        await self._reply(msg, envelope, "cotask_create", response.model_dump())
 
     async def _on_cotask_close(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_cotask_close(envelope)
-        await self._reply(msg, envelope, "cotask_close_response", response.model_dump())
+        await self._reply(msg, envelope, "cotask_close", response.model_dump())
 
     async def _on_cotask_list(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_cotask_list(envelope)
-        await self._reply(msg, envelope, "cotask_list_response", response)
+        await self._reply(msg, envelope, "cotask_list", response)
 
     async def _on_cotask_get(self, msg: Any) -> None:
         envelope = RegistryEnvelope.model_validate_json(msg.data)
         response = await self.handle_cotask_get(envelope)
-        await self._reply(msg, envelope, "cotask_get_response", response.model_dump())
+        await self._reply(msg, envelope, "cotask_get", response.model_dump())
 
     # -----------------------------------------------------------------------
     # Reply helper
@@ -453,6 +455,8 @@ class CollaborationManager:
         if reply_to:
             response_envelope = RegistryEnvelope(
                 source="registry",
+                request_id=envelope.request_id,
+                message_type="res",
                 action=action,
                 resource_type="collaboration",
                 payload=payload,

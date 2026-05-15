@@ -4,7 +4,7 @@
 registry:
   id: registry-01
   heartbeat:
-    ttl: 30000              # Agent heartbeat TTL (ms)
+    ttl: 150000             # Agent heartbeat TTL (ms) — must be > agent send interval (60s) with margin; 150s = 2.5x
     check_interval: 10000   # Health check interval (ms)
     cleanup_delay: 1800000  # Offline agent cleanup delay (ms)
 

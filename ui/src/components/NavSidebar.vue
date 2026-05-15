@@ -14,6 +14,8 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { name: 'agents', route: '/agents', icon: 'agents', label: 'Agents' },
+  { name: 'discussions', route: '/discussions', icon: 'discussions', label: 'Discussions' },
+  { name: 'cotasks', route: '/cotasks', icon: 'cotasks', label: 'Cotasks' },
   { name: 'mcp', route: '/mcp', icon: 'mcp', label: 'MCP' },
   { name: 'skills', route: '/skills', icon: 'skills', label: 'Skills' },
   { name: 'stats', route: '/stats', icon: 'stats', label: 'Statistics' },
@@ -55,6 +57,16 @@ function navigate(item: NavItem) {
         <!-- Agents icon -->
         <svg v-if="item.icon === 'agents'" class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+        </svg>
+
+        <!-- Discussions icon -->
+        <svg v-if="item.icon === 'discussions'" class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
+        </svg>
+
+        <!-- Cotasks icon -->
+        <svg v-if="item.icon === 'cotasks'" class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
         </svg>
 
         <!-- MCP icon -->

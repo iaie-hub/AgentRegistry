@@ -180,9 +180,14 @@ pnpm dev
 PYTHONPATH=src python tests/test_nats_topics.py
 ```
 
-仅测试特定 Topic：
+仅测试特定 Topic（默认使用动态 ID）：
 ```bash
 python tests/test_nats_topics.py register
+```
+
+使用指定的 Agent ID 进行测试：
+```bash
+python tests/test_nats_topics.py --id my-agent-001
 ```
 
 可用于测试特定 Topic 的参数：
@@ -196,28 +201,6 @@ python tests/test_nats_topics.py register
 - `cotask_create`: 创建协作任务
 - `cotask_list`: 查询协作任务列表
 - `cotask_close`: 关闭协作任务
-
-
-### 模拟 Agent 仿真测试
-
-项目中提供了一个模拟 Agent 脚本，用于仿真完整的生命周期和 A2A (Agent-to-Agent) 通信流程。该脚本会自动完成注册、提取分配的 Topic、侦听消息并持续上报心跳。
-
-1. **启动模拟 Agent**:
-   ```bash
-   export PYTHONPATH=src
-   python tests/mock_agent.py
-   ```
-   *启动后，Agent 会打印其被分配的单播 (Unicast)、组播 (Multicast) 和广播 (Broadcast) Topic 并进入侦听状态。*
-
-2. **发送测试消息**:
-   使用辅助脚本向 Agent 侦听的 Topic 发送消息：
-   ```bash
-   # 向全局广播 Topic 发送消息
-   python tests/send_test_msg.py a2a.agent.broadcast.all "全员广播通知测试"
-
-   # 向特定单播 Topic 发送私有消息（替换为 mock_agent.py 打印出的具体 ID）
-   python tests/send_test_msg.py a2a.agent.unicast.mock-agent-xxxxx "私有指令测试"
-   ```
 
 
 ## 📄 相关文档

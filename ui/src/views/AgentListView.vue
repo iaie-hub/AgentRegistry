@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { AgentStatus, AgentRecord } from '../types/agent'
 import { useAgents } from '../composables/useAgents'
 import AgentCard from '../components/AgentCard.vue'
 
-const { agents, loading, error, refresh } = useAgents()
+const { agents, total, count, page, pageSize, totalPages, loading, error, refresh, goToPage } = useAgents()
 
 const searchQuery = ref('')
 const activeFilter = ref<AgentStatus | 'all'>('all')
 
-// Initial load
+// Refresh list on every mount (i.e. each time the user navigates to this page)
 onMounted(() => {
   refresh()
 })
@@ -23,6 +23,10 @@ watch(searchQuery, (val) => {
   debounceTimer = setTimeout(() => {
     debouncedSearch.value = val
   }, 300)
+})
+
+onUnmounted(() => {
+  if (debounceTimer) clearTimeout(debounceTimer)
 })
 
 const statusFilters: { key: AgentStatus | 'all'; label: string }[] = [
@@ -106,7 +110,8 @@ function filterButtonClass(key: AgentStatus | 'all') {
 
     <!-- Summary bar -->
     <div class="mt-4 flex flex-wrap items-center gap-4 text-sm text-slate-600">
-      <span class="font-medium">Total: {{ statusCounts.all }}</span>
+      <span class="font-medium">Total: {{ total }}</span>
+      <span class="font-medium text-slate-400">Showing: {{ count }}</span>
       <span class="inline-flex items-center gap-1">
         <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
         Online: {{ statusCounts.online }}
@@ -207,6 +212,43 @@ function filterButtonClass(key: AgentStatus | 'all') {
         :key="agent.registration_id"
         :agent="agent"
       />
+    </div>
+
+    <!-- Pagination -->
+    <div v-if="totalPages() > 1" class="mt-6 flex items-center justify-between text-sm text-slate-600">
+      <span>Page {{ page }} of {{ totalPages() }} &mdash; {{ total }} agents total</span>
+      <div class="flex items-center gap-1">
+        <button
+          :disabled="page <= 1 || loading"
+          @click="goToPage(page - 1)"
+          class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors cursor-pointer"
+        >
+          Previous
+        </button>
+        <template v-for="p in totalPages()" :key="p">
+          <button
+            v-if="p === 1 || p === totalPages() || Math.abs(p - page) <= 2"
+            @click="goToPage(p)"
+            :class="p === page
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+            class="rounded-lg border px-3 py-1.5 font-medium transition-colors cursor-pointer"
+          >
+            {{ p }}
+          </button>
+          <span
+            v-else-if="p === 2 && page > 4 || p === totalPages() - 1 && page < totalPages() - 3"
+            class="px-1 text-slate-400"
+          >…</span>
+        </template>
+        <button
+          :disabled="page >= totalPages() || loading"
+          @click="goToPage(page + 1)"
+          class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors cursor-pointer"
+        >
+          Next
+        </button>
+      </div>
     </div>
   </div>
 </template>
