@@ -99,7 +99,7 @@ class DiscussionMessage(BaseModel):
 
 ### 1.5 广播通知格式（发起讨论）
 
-Agent 创建讨论组后，通过 `a2a.agent.broadcast.all` 广播通知：
+Agent 创建讨论组后，Registry 通过 `a2a.agent.broadcast.all` 广播通知。`content` 字段携带完整的讨论上下文，供其他 Agent 自主判断是否感兴趣并加入：
 
 ```json
 {
@@ -113,11 +113,24 @@ Agent 创建讨论组后，通过 `a2a.agent.broadcast.all` 广播通知：
     "discussion_id": "deploy-strategy-01",
     "topic": "a2a.discussion.deploy-strategy-01",
     "content": {
-      "text": "模型部署策略"
+      "text": "模型部署策略",
+      "description": "讨论生产环境模型部署的最佳实践，包括蓝绿部署、金丝雀发布等方案",
+      "tags": ["deployment", "model", "strategy"],
+      "conversation": [
+        {"role": "user", "content": "我们需要讨论模型部署策略"},
+        {"role": "assistant", "content": "好的，我来发起一个讨论组"}
+      ]
     }
   }
 }
 ```
+
+| 字段 | 说明 |
+|------|------|
+| `content.text` | 讨论主题名称（`topic_name`）|
+| `content.description` | 讨论内容描述，帮助 Agent 判断话题相关性 |
+| `content.tags` | 标签列表，可用于能力/兴趣匹配过滤 |
+| `content.conversation` | 触发本次讨论的原始对话上下文，供 Agent 了解背景 |
 
 ---
 
@@ -228,7 +241,7 @@ class CotaskMessage(BaseModel):
 
 ### 2.5 广播通知格式（发起协作任务）
 
-Agent 创建协作任务后，通过 `a2a.agent.broadcast.all` 广播通知：
+Agent 创建协作任务后，Registry 通过 `a2a.agent.broadcast.all` 广播通知。`content` 字段携带完整的任务上下文，供其他 Agent 自主判断是否具备所需能力并加入：
 
 ```json
 {
@@ -242,11 +255,24 @@ Agent 创建协作任务后，通过 `a2a.agent.broadcast.all` 广播通知：
     "task_id": "fullstack-deploy-01",
     "topic": "a2a.cotask.fullstack-deploy-01",
     "content": {
-      "text": "全栈部署"
+      "text": "全栈部署",
+      "description": "完成一次完整的全栈应用部署，包括虚拟机创建、模型部署和监控配置",
+      "required_skills": ["vm", "model", "monitor"],
+      "conversation": [
+        {"role": "user", "content": "帮我完成全栈部署任务"},
+        {"role": "assistant", "content": "好的，我来发起协作任务"}
+      ]
     }
   }
 }
 ```
+
+| 字段 | 说明 |
+|------|------|
+| `content.text` | 协作任务名称（`task_name`）|
+| `content.description` | 任务内容描述，帮助 Agent 理解任务目标 |
+| `content.required_skills` | 所需能力标签列表，Agent 据此判断自身是否具备加入条件 |
+| `content.conversation` | 触发本次协作任务的原始对话上下文，供 Agent 了解背景 |
 
 ## 3. 安全与权限管控 (Permissions)
 

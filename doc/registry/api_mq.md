@@ -13,16 +13,50 @@
 
 ```json
 {
-  "message_id": "550e8400-e29b-41d4-a716-446655440000",
-  "timestamp": 1784022000000,
-  "source": "agent-001", // 必填，发送方的 agent_id。如果消息是 Registry 发送，则为 "registry"。
-  "seq": 1,
-  "action": "<操作名称>",
-  "resource_type": "<资源类型>",
-  "payload": { /* 具体消息体 */ },
-  "reply_to": "<可选，应用层回复 Subject>"
+  "message_id":   "550e8400-e29b-41d4-a716-446655440000",
+  "request_id":   "a1b2c3d4-0000-0000-0000-000000000001",
+  "message_type": "req",
+  "timestamp":    1784022000000,
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "<操作名称>",
+  "resource_type":"<资源类型>",
+  "payload":      { },
+  "reply_to":     "<可选，应用层回复 Subject>"
 }
 ```
+
+### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `message_id` | `string` (UUID) | 本条消息的唯一 ID，用于 MQ 幂等去重和日志追踪 |
+| `request_id` | `string` (UUID) | 标识一次逻辑交互。`req` 由发送方生成；`res` 复制对应请求的值；`event` 自动生成新 UUID |
+| `message_type` | `"req"` \| `"res"` \| `"event"` | 消息方向，见下表 |
+| `timestamp` | `int` (ms) | 毫秒时间戳 |
+| `source` | `string` | 发送方 `agent_id`；Registry 发送时为 `"registry"` |
+| `seq` | `int` | 发送方自身序号，各方独立维护 |
+| `action` | `string` | 操作名称；`req` 与对应 `res` 的 `action` 相同，不加 `_response` 后缀 |
+| `resource_type` | `string` | 资源类型：`agent` / `collaboration` / `cotask` / `discussion` |
+| `payload` | `object` | 业务消息体 |
+| `reply_to` | `string?` | 仅 `req` 消息填写临时 Subject；`res` 和 `event` 固定为 `null` |
+
+### message_type 三值语义
+
+| 值 | 方向 | 说明 |
+|----|------|------|
+| `req` | Agent → Registry | 所有请求，含 Request-Reply 和 Fire-and-Forget（心跳） |
+| `res` | Registry → Agent | 对应 `req` 的响应，投递到 `reply_to` 指定的 Subject |
+| `event` | Registry → 订阅者 | Registry 主动发布，无对应请求（上线/下线/协作通知等） |
+
+### message_id 与 request_id 的区别
+
+| 字段 | 职责 |
+|------|------|
+| `message_id` | 标识**这一条**消息，用于 MQ 幂等去重、日志定位 |
+| `request_id` | 标识**这一次交互**，将 `req` 和 `res` 绑定为同一个逻辑请求 |
+
+同一个 `request_id` 的请求重发时，`message_id` 不同，消费者可通过 `message_id` 识别重复投递。
 
 **Request-Reply 模式说明：** Registry 使用 JetStream 持久消费者，`msg.reply` 为 JetStream ACK 地址而非应用层回复地址。发送方须在 `reply_to` 字段中指定一个临时 Subject（如 `_INBOX.{uuid}`），并提前订阅该 Subject 等待响应。
 
@@ -121,13 +155,15 @@ class TopicAssignment(BaseModel):
 
 ```json
 {
-  "message_id": "550e8400-e29b-41d4-a716-446655440000",
-  "timestamp": 1784022000000,
-  "source": "agent-001",
-  "seq": 1,
-  "action": "register",
-  "resource_type": "agent",
-  "reply_to": "_INBOX.abc123",
+  "message_id":   "550e8400-e29b-41d4-a716-446655440000",
+  "request_id":   "a1b2c3d4-0000-0000-0000-000000000001",
+  "message_type": "req",
+  "timestamp":    1784022000000,
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "register",
+  "resource_type":"agent",
+  "reply_to":     "_INBOX.abc123",
   "payload": {
     "agent_id": "agent-001",
     "name": "IaaS 资源管理助手",
@@ -162,12 +198,15 @@ class TopicAssignment(BaseModel):
 
 ```json
 {
-  "message_id": "660f9500-f30c-52e5-b827-557766550001",
-  "timestamp": 1784022000000,
-  "source": "registry",
-  "seq": 1,
-  "action": "register_response",
-  "resource_type": "agent",
+  "message_id":   "660f9500-f30c-52e5-b827-557766550001",
+  "request_id":   "a1b2c3d4-0000-0000-0000-000000000001",
+  "message_type": "res",
+  "timestamp":    1784022000001,
+  "source":       "registry",
+  "seq":          1,
+  "action":       "register",
+  "resource_type":"agent",
+  "reply_to":     null,
   "payload": {
     "success": true,
     "registration_id": "reg-agent-001-a1b2c3d4",
@@ -208,12 +247,15 @@ class AgentLoad(BaseModel):
 
 ```json
 {
-  "message_id": "770a0600-a41d-63f6-c938-668877660002",
-  "timestamp": 1784022000000,
-  "source": "agent-001",
-  "seq": 1,
-  "action": "heartbeat",
-  "resource_type": "agent",
+  "message_id":   "770a0600-a41d-63f6-c938-668877660002",
+  "request_id":   "b2c3d4e5-0000-0000-0000-000000000002",
+  "message_type": "req",
+  "timestamp":    1784022000000,
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "heartbeat",
+  "resource_type":"agent",
+  "reply_to":     null,
   "payload": {
     "agent_id": "agent-001",
     "status": "idle",
@@ -277,11 +319,14 @@ class AgentDiscoverResponse(BaseModel):
 
 ```json
 {
-  "source": "orchestrator",
-  "seq": 1,
-  "action": "discover",
-  "resource_type": "agent",
-  "reply_to": "_INBOX.xyz789",
+  "message_id":   "880b1700-b52e-74g7-d049-779988770003",
+  "request_id":   "c3d4e5f6-0000-0000-0000-000000000003",
+  "message_type": "req",
+  "source":       "orchestrator",
+  "seq":          1,
+  "action":       "discover",
+  "resource_type":"agent",
+  "reply_to":     "_INBOX.xyz789",
   "payload": { "filter_skills": ["vm", "network"] }
 }
 ```
@@ -309,10 +354,14 @@ class AgentEventPayload(BaseModel):
 
 ```json
 {
-  "source": "registry",
-  "seq": 1,
-  "action": "event",
-  "resource_type": "agent",
+  "message_id":   "990c2800-c63f-85h8-e150-880099880004",
+  "request_id":   "d4e5f6a7-0000-0000-0000-000000000004",
+  "message_type": "event",
+  "source":       "registry",
+  "seq":          1,
+  "action":       "event",
+  "resource_type":"agent",
+  "reply_to":     null,
   "payload": {
     "agent_id": "agent-001",
     "event": "online",
@@ -320,7 +369,8 @@ class AgentEventPayload(BaseModel):
       "unicast": "a2a.agent.unicast.agent-001",
       "multicast": ["a2a.agent.group.grp-a1b2c3d4e5f6"],
       "broadcast": "a2a.agent.broadcast.all"
-    }
+    },
+    "reason": null
   }
 }
 ```
@@ -378,10 +428,14 @@ class DiscussionCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "<creator_agent_id>",
-  "seq": 1,
-  "action": "discussion.created",
-  "resource_type": "discussion",
+  "message_id":   "aa1d3900-d74g-96i9-f261-991100991005",
+  "request_id":   "e5f6a7b8-0000-0000-0000-000000000005",
+  "message_type": "event",
+  "source":       "agent-001",
+  "seq":          0,
+  "action":       "discussion.created",
+  "resource_type":"discussion",
+  "reply_to":     null,
   "payload": {
     "discussion_id": "disc-a1b2c3d4",
     "topic": "a2a.discussion.disc-a1b2c3d4",
@@ -394,11 +448,14 @@ class DiscussionCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "agent-001",
-  "seq": 1,
-  "action": "discussion_create",
-  "resource_type": "collaboration",
-  "reply_to": "_INBOX.disc001",
+  "message_id":   "bb2e4a00-e85h-07j0-g372-002211002006",
+  "request_id":   "f6a7b8c9-0000-0000-0000-000000000006",
+  "message_type": "req",
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "discussion_create",
+  "resource_type":"collaboration",
+  "reply_to":     "_INBOX.disc001",
   "payload": {
     "topic_name": "模型部署策略",
     "description": "讨论蓝绿部署与金丝雀发布的适用场景",
@@ -411,14 +468,19 @@ class DiscussionCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "registry",
-  "seq": 1,
-  "action": "discussion_create_response",
-  "resource_type": "collaboration",
+  "message_id":   "cc3f5b00-f96i-18k1-h483-113322113007",
+  "request_id":   "f6a7b8c9-0000-0000-0000-000000000006",
+  "message_type": "res",
+  "source":       "registry",
+  "seq":          1,
+  "action":       "discussion_create",
+  "resource_type":"collaboration",
+  "reply_to":     null,
   "payload": {
     "success": true,
     "discussion_id": "disc-a1b2c3d4",
-    "topic": "a2a.discussion.disc-a1b2c3d4"
+    "topic": "a2a.discussion.disc-a1b2c3d4",
+    "error": null
   }
 }
 ```
@@ -553,10 +615,14 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "<creator_agent_id>",
-  "seq": 1,
-  "action": "cotask.created",
-  "resource_type": "cotask",
+  "message_id":   "dd4g6c00-g07j-29l2-i594-224433224008",
+  "request_id":   "a7b8c9d0-0000-0000-0000-000000000007",
+  "message_type": "event",
+  "source":       "agent-001",
+  "seq":          0,
+  "action":       "cotask.created",
+  "resource_type":"cotask",
+  "reply_to":     null,
   "payload": {
     "task_id": "task-e5f6a7b8",
     "topic": "a2a.cotask.task-e5f6a7b8",
@@ -569,11 +635,14 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "agent-001",
-  "seq": 1,
-  "action": "cotask_create",
-  "resource_type": "collaboration",
-  "reply_to": "_INBOX.task001",
+  "message_id":   "ee5h7d00-h18k-30m3-j605-335544335009",
+  "request_id":   "b8c9d0e1-0000-0000-0000-000000000008",
+  "message_type": "req",
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "cotask_create",
+  "resource_type":"collaboration",
+  "reply_to":     "_INBOX.task001",
   "payload": {
     "task_name": "全栈部署",
     "description": "协作完成 VM 创建、模型部署、监控配置",
@@ -587,14 +656,19 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "source": "registry",
-  "seq": 1,
-  "action": "cotask_create_response",
-  "resource_type": "collaboration",
+  "message_id":   "ff6i8e00-i29l-41n4-k716-446655446010",
+  "request_id":   "b8c9d0e1-0000-0000-0000-000000000008",
+  "message_type": "res",
+  "source":       "registry",
+  "seq":          1,
+  "action":       "cotask_create",
+  "resource_type":"collaboration",
+  "reply_to":     null,
   "payload": {
     "success": true,
     "task_id": "task-e5f6a7b8",
-    "topic": "a2a.cotask.task-e5f6a7b8"
+    "topic": "a2a.cotask.task-e5f6a7b8",
+    "error": null
   }
 }
 ```
@@ -706,9 +780,15 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "action": "task_request",
-  "agent_id": "agent-001",
-  "content": { "text": "请帮我创建一台 4C8G 虚拟机" }
+  "message_id":   "jj0m2i00-m63p-85r8-o150-880099880014",
+  "request_id":   "f2a3b4c5-0000-0000-0000-000000000012",
+  "message_type": "req",
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "task_request",
+  "resource_type":"agent",
+  "reply_to":     null,
+  "payload": { "text": "请帮我创建一台 4C8G 虚拟机" }
 }
 ```
 
@@ -725,9 +805,15 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "action": "group_notify",
-  "agent_id": "agent-001",
-  "content": { "text": "组内通知：新的 VM 任务已创建" }
+  "message_id":   "kk1n3j00-n74q-96s9-p261-991100991015",
+  "request_id":   "a3b4c5d6-0000-0000-0000-000000000013",
+  "message_type": "req",
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "group_notify",
+  "resource_type":"agent",
+  "reply_to":     null,
+  "payload": { "text": "组内通知：新的 VM 任务已创建" }
 }
 ```
 
@@ -750,9 +836,15 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "action": "announce",
-  "agent_id": "agent-001",
-  "content": { "text": "我已上线，具备 vm/iaas 技能" }
+  "message_id":   "gg7j9f00-j30m-52o5-l827-557766557011",
+  "request_id":   "c9d0e1f2-0000-0000-0000-000000000009",
+  "message_type": "req",
+  "source":       "agent-001",
+  "seq":          1,
+  "action":       "announce",
+  "resource_type":"agent",
+  "reply_to":     null,
+  "payload": { "text": "我已上线，具备 vm/iaas 技能" }
 }
 ```
 
@@ -770,9 +862,15 @@ Registry 订阅 `a2a.discussion.*` 和 `a2a.cotask.*` 通配符，自动追踪�
 
 ```json
 {
-  "action": "join",
-  "agent_id": "agent-002",
-  "message": "我加入讨论"
+  "message_id":   "hh8k0g00-k41n-63p6-m938-668877668012",
+  "request_id":   "d0e1f2a3-0000-0000-0000-000000000010",
+  "message_type": "req",
+  "source":       "agent-002",
+  "seq":          1,
+  "action":       "join",
+  "resource_type":"discussion",
+  "reply_to":     null,
+  "payload": { "agent_id": "agent-002", "message": "我加入讨论" }
 }
 ```
 
@@ -786,8 +884,15 @@ Registry 收到后自动将 `agent-002` 及当前时间戳记录到对应 Record
 
 ```json
 {
-  "action": "leave",
-  "agent_id": "agent-002"
+  "message_id":   "ii9l1h00-l52o-74q7-n049-779988779013",
+  "request_id":   "e1f2a3b4-0000-0000-0000-000000000011",
+  "message_type": "req",
+  "source":       "agent-002",
+  "seq":          2,
+  "action":       "leave",
+  "resource_type":"discussion",
+  "reply_to":     null,
+  "payload": { "agent_id": "agent-002" }
 }
 ```
 

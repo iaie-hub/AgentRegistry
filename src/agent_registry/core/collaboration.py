@@ -2,12 +2,15 @@
 
 Handles creation, closure, listing, and detail queries for discussion sessions
 and collaborative tasks. Also subscribes to the a2a.discussion.* and
-a2a.cotask.* wildcard topics to track participant join/leave events.
+a2a.cotask.* wildcard topics to track participant join/leave control events.
 
 Participant tracking:
   - When an agent publishes {action: "join"} to a2a.discussion.{id} or
     a2a.cotask.{id}, the Registry records the agent_id and joined_at timestamp.
   - When an agent publishes {action: "leave"}, the participant is removed.
+  - All other actions (e.g. action="message") on these topics are agent-to-agent
+    traffic and are silently ignored by the registry.
+  - Messages targeting an unknown discussion_id or task_id are also ignored.
 """
 
 import json
@@ -88,7 +91,25 @@ class CollaborationManager:
         agent_id = envelope.source
         agent_record = await self._storage.get_agent(agent_id)
 
-        if agent_record and not agent_record.permissions.allow_create_discussion:
+        if not agent_record:
+            logger.warning(
+                "discussion_create rejected: agent %s is not registered", agent_id
+            )
+            return DiscussionCreateResponse(
+                success=False,
+                error="AGENT_NOT_REGISTERED: agent must register before creating discussions",
+            )
+
+        if agent_record.card.status == "offline":
+            logger.warning(
+                "discussion_create rejected: agent %s is offline", agent_id
+            )
+            return DiscussionCreateResponse(
+                success=False,
+                error="AGENT_OFFLINE: agent must be online to create discussions",
+            )
+
+        if not agent_record.permissions.allow_create_discussion:
             return DiscussionCreateResponse(
                 success=False,
                 error="PERMISSION_DENIED: agent not allowed to create discussions",
@@ -130,7 +151,12 @@ class CollaborationManager:
             payload={
                 "discussion_id": discussion_id,
                 "topic": topic,
-                "content": {"text": topic_name},
+                "content": {
+                    "text": topic_name,
+                    "description": description,
+                    "tags": envelope.payload.get("tags", []),
+                    "conversation": envelope.payload.get("conversation", []),
+                },
             },
         )
         await self._mq.publish(
@@ -205,7 +231,25 @@ class CollaborationManager:
         agent_id = envelope.source
         agent_record = await self._storage.get_agent(agent_id)
 
-        if agent_record and not agent_record.permissions.allow_create_cotask:
+        if not agent_record:
+            logger.warning(
+                "cotask_create rejected: agent %s is not registered", agent_id
+            )
+            return CotaskCreateResponse(
+                success=False,
+                error="AGENT_NOT_REGISTERED: agent must register before creating cotasks",
+            )
+
+        if agent_record.card.status == "offline":
+            logger.warning(
+                "cotask_create rejected: agent %s is offline", agent_id
+            )
+            return CotaskCreateResponse(
+                success=False,
+                error="AGENT_OFFLINE: agent must be online to create cotasks",
+            )
+
+        if not agent_record.permissions.allow_create_cotask:
             return CotaskCreateResponse(
                 success=False,
                 error="PERMISSION_DENIED: agent not allowed to create cotasks",
@@ -247,7 +291,12 @@ class CollaborationManager:
             payload={
                 "task_id": task_id,
                 "topic": topic,
-                "content": {"text": task_name},
+                "content": {
+                    "text": task_name,
+                    "description": description,
+                    "required_skills": envelope.payload.get("required_skills", []),
+                    "conversation": envelope.payload.get("conversation", []),
+                },
             },
         )
         await self._mq.publish(
@@ -307,7 +356,12 @@ class CollaborationManager:
     # -----------------------------------------------------------------------
 
     async def _on_discussion_message(self, msg: Any) -> None:
-        """Track join/leave events on a2a.discussion.{discussion_id}."""
+        """Track join/leave control events on a2a.discussion.{discussion_id}.
+
+        Only handles participant control actions (join/leave).  All other
+        actions (e.g. "message") are agent-to-agent traffic that the registry
+        must not process.
+        """
         subject: str = getattr(msg, "subject", "") or ""
         # Extract discussion_id from subject: a2a.discussion.<id>
         parts = subject.split(".")
@@ -321,11 +375,39 @@ class CollaborationManager:
             return
 
         action = body.get("action")
+
+        # Registry only handles participant control actions; agent-to-agent
+        # messages (action="message" etc.) are not registry business.
+        if action not in ("join", "leave"):
+            logger.debug(
+                "Discussion message ignored (not a control action): "
+                "discussion=%s action=%s",
+                discussion_id, action,
+            )
+            return
+
+        # Validate the discussion exists before acting on it.
+        discussion_record = await self._storage.get_discussion(discussion_id)
+        if not discussion_record:
+            logger.warning(
+                "Discussion control action ignored: unknown discussion_id=%s action=%s",
+                discussion_id, action,
+            )
+            return
+
         agent_id = body.get("agent_id") or body.get("source")
         if not agent_id:
             return
 
         if action == "join":
+            agent_record = await self._storage.get_agent(agent_id)
+            if not agent_record or agent_record.card.status == "offline":
+                logger.warning(
+                    "Discussion join ignored: agent %s is not registered or offline "
+                    "(discussion=%s)",
+                    agent_id, discussion_id,
+                )
+                return
             added = await self._storage.add_discussion_participant(discussion_id, agent_id)
             if added:
                 logger.info(
@@ -345,7 +427,12 @@ class CollaborationManager:
                 )
 
     async def _on_cotask_message(self, msg: Any) -> None:
-        """Track join/leave events on a2a.cotask.{task_id}."""
+        """Track join/leave control events on a2a.cotask.{task_id}.
+
+        Only handles participant control actions (join/leave).  All other
+        actions (e.g. "message") are agent-to-agent traffic that the registry
+        must not process.
+        """
         subject: str = getattr(msg, "subject", "") or ""
         parts = subject.split(".")
         if len(parts) < 3:
@@ -358,11 +445,39 @@ class CollaborationManager:
             return
 
         action = body.get("action")
+
+        # Registry only handles participant control actions; agent-to-agent
+        # messages (action="message" etc.) are not registry business.
+        if action not in ("join", "leave"):
+            logger.debug(
+                "Cotask message ignored (not a control action): "
+                "task=%s action=%s",
+                task_id, action,
+            )
+            return
+
+        # Validate the cotask exists before acting on it.
+        cotask_record = await self._storage.get_cotask(task_id)
+        if not cotask_record:
+            logger.warning(
+                "Cotask control action ignored: unknown task_id=%s action=%s",
+                task_id, action,
+            )
+            return
+
         agent_id = body.get("agent_id") or body.get("source")
         if not agent_id:
             return
 
         if action == "join":
+            agent_record = await self._storage.get_agent(agent_id)
+            if not agent_record or agent_record.card.status == "offline":
+                logger.warning(
+                    "Cotask join ignored: agent %s is not registered or offline "
+                    "(task=%s)",
+                    agent_id, task_id,
+                )
+                return
             added = await self._storage.add_cotask_participant(task_id, agent_id)
             if added:
                 logger.info(

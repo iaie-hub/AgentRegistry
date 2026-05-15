@@ -173,34 +173,84 @@ pnpm dev
 
 ### 集成测试
 
-你可以使用集成测试脚本来验证所有 NATS Topic。该脚本使用与注册中心相同的配置文件连接 NATS，并执行完整的生命周期测试（注册 -> 心跳 -> 发现 -> 协作 -> 注销）。
+使用 `tests/test_nats_topics.py` 验证所有 NATS Topic。脚本读取与注册中心相同的 `config/registry.yaml`，支持全套自动化测试和单项交互式测试两种模式。
+
+#### 全套测试
+
+完整走一遍生命周期：注册 → 发现 → 讨论组 → 协作任务 → 注销。
 
 ```bash
-# 确保在另一个终端中已启动注册中心后端
+# 确保注册中心后端已在另一个终端启动
 PYTHONPATH=src python tests/test_nats_topics.py
 ```
 
-仅测试特定 Topic（默认使用动态 ID）：
+#### 单项测试
+
 ```bash
-python tests/test_nats_topics.py register
+# 指定 Agent ID（可选，默认自动生成）
+PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [--target <id>] [--message "..."]
 ```
 
-使用指定的 Agent ID 进行测试：
-```bash
-python tests/test_nats_topics.py --id my-agent-001
-```
+**Agent 管理**
 
-可用于测试特定 Topic 的参数：
-- `register`: Agent 注册
-- `heartbeat`: 心跳上报
-- `discover`: Agent 发现
-- `deregister`: Agent 注销
-- `discussion_create`: 创建讨论组
-- `discussion_list`: 查询讨论组列表
-- `discussion_close`: 关闭讨论组
-- `cotask_create`: 创建协作任务
-- `cotask_list`: 查询协作任务列表
-- `cotask_close`: 关闭协作任务
+| 命令 | 说明 |
+|------|------|
+| `register` | 注册 Agent，订阅所有分配 Topic 并侦听消息，每 60 s 发送心跳；Ctrl+C 退出时自动注销 |
+| `discover` | 按技能标签查询已注册 Agent |
+| `deregister` | 注销 Agent |
+
+**讨论组**
+
+| 命令 | 参数 | 说明 |
+|------|------|------|
+| `discussion_create` | — | 创建讨论组，自动加入并侦听消息；Ctrl+C 退出时关闭讨论组 |
+| `discussion_join` | `--target <discussion_id>` | 加入指定讨论组并持续侦听消息 |
+| `discussion_send` | `--target <discussion_id>` `--message "..."` | 向指定讨论组发送一条测试消息 |
+| `discussion_close` | `--target <discussion_id>` | 关闭指定讨论组（省略 `--target` 则先创建再关闭） |
+| `discussion_list` | — | 查询所有活跃讨论组 |
+| `discussion_get` | `--target <discussion_id>` | 查询指定讨论组详情 |
+
+**协作任务**
+
+| 命令 | 参数 | 说明 |
+|------|------|------|
+| `cotask_create` | — | 创建协作任务，自动加入并侦听消息；Ctrl+C 退出时关闭任务 |
+| `cotask_join` | `--target <task_id>` | 加入指定协作任务并持续侦听消息 |
+| `cotask_send` | `--target <task_id>` `--message "..."` | 向指定协作任务发送一条测试消息 |
+| `cotask_close` | `--target <task_id>` | 关闭指定协作任务（省略 `--target` 则先创建再关闭） |
+| `cotask_list` | — | 查询所有活跃协作任务 |
+| `cotask_get` | `--target <task_id>` | 查询指定协作任务详情 |
+
+#### 典型使用示例
+
+```bash
+# 注册并持续侦听（Ctrl+C 自动注销）
+PYTHONPATH=src python tests/test_nats_topics.py register --id my-agent-001
+
+# 创建讨论组，自动加入侦听（Ctrl+C 自动关闭）
+PYTHONPATH=src python tests/test_nats_topics.py discussion_create
+
+# 在另一个终端加入同一讨论组
+PYTHONPATH=src python tests/test_nats_topics.py discussion_join --target disc-a1b2c3d4
+
+# 向讨论组发送消息
+PYTHONPATH=src python tests/test_nats_topics.py discussion_send --target disc-a1b2c3d4 --message "蓝绿部署方案如何？"
+
+# 关闭指定讨论组
+PYTHONPATH=src python tests/test_nats_topics.py discussion_close --target disc-a1b2c3d4
+
+# 创建协作任务，自动加入侦听（Ctrl+C 自动关闭）
+PYTHONPATH=src python tests/test_nats_topics.py cotask_create
+
+# 加入已有协作任务
+PYTHONPATH=src python tests/test_nats_topics.py cotask_join --target task-e5f6a7b8
+
+# 向协作任务发送消息
+PYTHONPATH=src python tests/test_nats_topics.py cotask_send --target task-e5f6a7b8 --message "VM 已创建完成"
+
+# 关闭指定协作任务
+PYTHONPATH=src python tests/test_nats_topics.py cotask_close --target task-e5f6a7b8
+```
 
 
 ## 📄 相关文档
