@@ -21,7 +21,7 @@
 | 文档 | 说明 |
 |------|------|
 | [Agent 注册与心跳](agent/registration.md) | Registry 启动流程、Agent Card 数据结构、注册交互时序、心跳机制 |
-| [协作场景](agent/collaboration.md) | 通用讨论 (Discussion) 与协作任务 (Cotask) 的流程与消息格式 |
+| [协作场景](agent/collaboration.md) | 通用讨论 (Discussion) 与协作任务 (Cowork) 的流程与消息格式 |
 
 ### 注册中心实现 (`registry/`)
 

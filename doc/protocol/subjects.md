@@ -52,9 +52,9 @@ registry.{resource_type}.{action}
 | `registry.discussion.create` | Agent → Registry | 申请创建讨论组 |
 | `registry.discussion.close` | Agent → Registry | 关闭讨论组 |
 | `registry.discussion.list` | Any → Registry | 查询活跃的讨论组列表 |
-| `registry.cotask.create` | Agent → Registry | 申请创建协作任务 |
-| `registry.cotask.close` | Agent → Registry | 关闭协作任务 |
-| `registry.cotask.list` | Any → Registry | 查询活跃的协作任务列表 |
+| `registry.cowork.create` | Agent → Registry | 申请创建协作任务 |
+| `registry.cowork.close` | Agent → Registry | 关闭协作任务 |
+| `registry.cowork.list` | Any → Registry | 查询活跃的协作任务列表 |
 
 ## 6. 消息体通用信封格式
 
@@ -99,7 +99,7 @@ a2a.{scope}.{type}.{identifier}
 | 前缀 | 协作模式 | 说明 |
 |------|----------|------|
 | `a2a.discussion.*` | 通用讨论 | Agent 发起的开放式讨论组，感兴趣的 Agent 自愿加入 |
-| `a2a.cotask.*` | 协作任务 | Agent 发起的协作任务，具备所需能力的 Agent 加入协作 |
+| `a2a.cowork.*` | 协作任务 | Agent 发起的协作任务，具备所需能力的 Agent 加入协作 |
 
 **完整 Topic 列表：**
 
@@ -109,7 +109,7 @@ a2a.{scope}.{type}.{identifier}
 | `a2a.agent.group.{groupId}` | 每组唯一 | 向同能力 Agent 组派发任务 |
 | `a2a.agent.broadcast.all` | 全局固定 | 系统级通知、心跳探测、全局事件 |
 | `a2a.discussion.{discussionId}` | 每讨论组唯一 | 通用讨论组内消息交换 |
-| `a2a.cotask.{taskId}` | 每协作任务唯一 | 协作任务组内消息交换 |
+| `a2a.cowork.{taskId}` | 每协作任务唯一 | 协作任务组内消息交换 |
 
 **命名空间对比：**
 
@@ -118,7 +118,7 @@ a2a.{scope}.{type}.{identifier}
 | `registry.*` | Registry 管理面消息（注册、心跳、发现） | Agent ↔ Registry |
 | `a2a.agent.*` | Agent 间数据面通信（单播任务、结果） | Agent ↔ Agent |
 | `a2a.discussion.*` | 通用讨论组通信 | Agent ↔ Agent (多对多) |
-| `a2a.cotask.*` | 协作任务组通信 | Agent ↔ Agent (多对多) |
+| `a2a.cowork.*` | 协作任务组通信 | Agent ↔ Agent (多对多) |
 
 > **设计原则**：管理面（registry）与数据面（a2a）分离。Registry 负责注册和 Topic 分配，Agent 间的实际业务通信走 `a2a.*` 命名空间，互不干扰。
 

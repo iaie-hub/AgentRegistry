@@ -1,7 +1,7 @@
 """In-memory storage layer for Agent Registry.
 
 Provides thread-safe async storage for AgentRecords, GroupRecords,
-DiscussionRecords, and CotaskRecords using asyncio Lock.
+DiscussionRecords, and CoworkRecords using asyncio Lock.
 """
 
 import asyncio
@@ -10,7 +10,7 @@ from typing import Optional
 from agent_registry.models.agent import AgentStatus
 from agent_registry.models.records import (
     AgentRecord,
-    CotaskRecord,
+    CoworkRecord,
     DiscussionRecord,
     GroupRecord,
     ParticipantEntry,
@@ -29,7 +29,7 @@ class InMemoryStorage:
         self._agents: dict[str, AgentRecord] = {}  # keyed by agent_id
         self._groups: dict[str, GroupRecord] = {}  # keyed by group_id
         self._discussions: dict[str, DiscussionRecord] = {}  # keyed by discussion_id
-        self._cotasks: dict[str, CotaskRecord] = {}  # keyed by task_id
+        self._coworks: dict[str, CoworkRecord] = {}  # keyed by task_id
 
     # -----------------------------------------------------------------------
     # Agent CRUD
@@ -188,39 +188,39 @@ class InMemoryStorage:
             return True
 
     # -----------------------------------------------------------------------
-    # Cotask CRUD
+    # Cowork CRUD
     # -----------------------------------------------------------------------
 
-    async def put_cotask(self, task_id: str, record: CotaskRecord) -> None:
-        """Store or update a cotask record."""
+    async def put_cowork(self, task_id: str, record: CoworkRecord) -> None:
+        """Store or update a cowork record."""
         async with self._lock:
-            self._cotasks[task_id] = record
+            self._coworks[task_id] = record
 
-    async def get_cotask(self, task_id: str) -> Optional[CotaskRecord]:
-        """Retrieve a cotask record by ID, or None if not found."""
+    async def get_cowork(self, task_id: str) -> Optional[CoworkRecord]:
+        """Retrieve a cowork record by ID, or None if not found."""
         async with self._lock:
-            return self._cotasks.get(task_id)
+            return self._coworks.get(task_id)
 
-    async def remove_cotask(self, task_id: str) -> Optional[CotaskRecord]:
-        """Remove and return a cotask record, or None if not found."""
+    async def remove_cowork(self, task_id: str) -> Optional[CoworkRecord]:
+        """Remove and return a cowork record, or None if not found."""
         async with self._lock:
-            return self._cotasks.pop(task_id, None)
+            return self._coworks.pop(task_id, None)
 
-    async def list_cotasks(self) -> list[CotaskRecord]:
-        """Return all stored cotask records."""
+    async def list_coworks(self) -> list[CoworkRecord]:
+        """Return all stored cowork records."""
         async with self._lock:
-            return list(self._cotasks.values())
+            return list(self._coworks.values())
 
-    async def add_cotask_participant(
+    async def add_cowork_participant(
         self, task_id: str, agent_id: str
     ) -> bool:
-        """Add a participant to a cotask if not already present.
+        """Add a participant to a cowork if not already present.
 
-        Returns True if the participant was added, False if the cotask
+        Returns True if the participant was added, False if the cowork
         does not exist or the agent is already a participant.
         """
         async with self._lock:
-            record = self._cotasks.get(task_id)
+            record = self._coworks.get(task_id)
             if record is None:
                 return False
             if any(p.agent_id == agent_id for p in record.participants):

@@ -139,9 +139,9 @@ registry:
     discussion_create: registry.discussion.create     # 创建讨论组
     discussion_close: registry.discussion.close       # 关闭讨论组
     discussion_list: registry.discussion.list         # 查询讨论组列表
-    cotask_create: registry.cotask.create             # 创建协作任务
-    cotask_close: registry.cotask.close               # 关闭协作任务
-    cotask_list: registry.cotask.list                 # 查询协作任务列表
+    cowork_create: registry.cowork.create             # 创建协作任务
+    cowork_close: registry.cowork.close               # 关闭协作任务
+    cowork_list: registry.cowork.list                 # 查询协作任务列表
 ```
 
 如不配置 `topics` 段，所有 Subject 使用上述默认值。可按需修改部分字段，例如添加环境前缀：
@@ -214,12 +214,12 @@ PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [-
 
 | 命令 | 参数 | 说明 |
 |------|------|------|
-| `cotask_create` | — | 创建协作任务，自动加入并侦听消息；Ctrl+C 退出时关闭任务 |
-| `cotask_join` | `--target <task_id>` | 加入指定协作任务并持续侦听消息 |
-| `cotask_send` | `--target <task_id>` `--message "..."` | 向指定协作任务发送一条测试消息 |
-| `cotask_close` | `--target <task_id>` | 关闭指定协作任务（省略 `--target` 则先创建再关闭） |
-| `cotask_list` | — | 查询所有活跃协作任务 |
-| `cotask_get` | `--target <task_id>` | 查询指定协作任务详情 |
+| `cowork_create` | — | 创建协作任务，自动加入并侦听消息；Ctrl+C 退出时关闭任务 |
+| `cowork_join` | `--target <task_id>` | 加入指定协作任务并持续侦听消息 |
+| `cowork_send` | `--target <task_id>` `--message "..."` | 向指定协作任务发送一条测试消息 |
+| `cowork_close` | `--target <task_id>` | 关闭指定协作任务（省略 `--target` 则先创建再关闭） |
+| `cowork_list` | — | 查询所有活跃协作任务 |
+| `cowork_get` | `--target <task_id>` | 查询指定协作任务详情 |
 
 #### 典型使用示例
 
@@ -240,16 +240,16 @@ PYTHONPATH=src python tests/test_nats_topics.py discussion_send --target disc-a1
 PYTHONPATH=src python tests/test_nats_topics.py discussion_close --target disc-a1b2c3d4
 
 # 创建协作任务，自动加入侦听（Ctrl+C 自动关闭）
-PYTHONPATH=src python tests/test_nats_topics.py cotask_create
+PYTHONPATH=src python tests/test_nats_topics.py cowork_create
 
 # 加入已有协作任务
-PYTHONPATH=src python tests/test_nats_topics.py cotask_join --target task-e5f6a7b8
+PYTHONPATH=src python tests/test_nats_topics.py cowork_join --target task-e5f6a7b8
 
 # 向协作任务发送消息
-PYTHONPATH=src python tests/test_nats_topics.py cotask_send --target task-e5f6a7b8 --message "VM 已创建完成"
+PYTHONPATH=src python tests/test_nats_topics.py cowork_send --target task-e5f6a7b8 --message "VM 已创建完成"
 
 # 关闭指定协作任务
-PYTHONPATH=src python tests/test_nats_topics.py cotask_close --target task-e5f6a7b8
+PYTHONPATH=src python tests/test_nats_topics.py cowork_close --target task-e5f6a7b8
 ```
 
 

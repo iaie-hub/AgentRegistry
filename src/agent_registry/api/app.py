@@ -41,6 +41,7 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     app.state.mq = kwargs.get("mq")
     app.state.storage = kwargs.get("storage")
     app.state.topics = kwargs.get("topics")
+    app.state.collaboration = kwargs.get("collaboration")
 
     # API Request Logging Middleware
     @app.middleware("http")

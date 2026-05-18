@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Agent Registry is the core registration and discovery component for a Multi-Agent collaboration system. It provides Agent lifecycle management (registration, heartbeat, deregistration), capability-based grouping, dynamic topic allocation (unicast/multicast/broadcast), collaboration session management (Discussion and Cotask), a REST API gateway bridging HTTP agents to the MQ-native communication layer, and a web-based management dashboard for monitoring and configuring agents. Phase 1 implements in-memory storage with NATS JetStream as the MQ backend.
+Agent Registry is the core registration and discovery component for a Multi-Agent collaboration system. It provides Agent lifecycle management (registration, heartbeat, deregistration), capability-based grouping, dynamic topic allocation (unicast/multicast/broadcast), collaboration session management (Discussion and Cowork), a REST API gateway bridging HTTP agents to the MQ-native communication layer, and a web-based management dashboard for monitoring and configuring agents. Phase 1 implements in-memory storage with NATS JetStream as the MQ backend.
 
 ## Glossary
 
@@ -11,7 +11,7 @@ Agent Registry is the core registration and discovery component for a Multi-Agen
 - **AgentCard**: A standardized self-description manifest containing agent identity, capabilities, skills, and transport information
 - **TopicAllocator**: The component responsible for computing group IDs and allocating unicast/multicast/broadcast topics
 - **HeartbeatManager**: The component that monitors agent liveness via periodic heartbeat messages
-- **CollaborationManager**: The component that manages Discussion and Cotask collaboration sessions
+- **CollaborationManager**: The component that manages Discussion and Cowork collaboration sessions
 - **MQAdapter**: The abstract interface for message queue operations (publish, subscribe, request-reply)
 - **NatsJetStreamAdapter**: The concrete MQ adapter implementation using NATS JetStream
 - **WebhookEgress**: The component that bridges MQ messages to HTTP-only agents via webhook POST requests
@@ -115,17 +115,17 @@ Agent Registry is the core registration and discovery component for a Multi-Agen
 4. WHEN a discussion list message is received, THE CollaborationManager SHALL return all active discussion records
 5. IF a discussion create message contains invalid payload, THEN THE CollaborationManager SHALL return success=false with a descriptive error
 
-### Requirement 8: Collaboration - Cotask
+### Requirement 8: Collaboration - Cowork
 
 **User Story:** As an agent, I want to create and manage collaborative tasks, so that multiple agents with required skills can work together on structured tasks.
 
 #### Acceptance Criteria
 
-1. WHEN a valid cotask create message is received on registry.cotask.create, THE CollaborationManager SHALL generate a unique task_id and allocate a topic following the pattern a2a.cotask.{task_id}
-2. WHEN a cotask is created successfully, THE CollaborationManager SHALL return the task_id and allocated topic
-3. WHEN a cotask close message is received, THE CollaborationManager SHALL remove the cotask record from storage
-4. WHEN a cotask list message is received, THE CollaborationManager SHALL return all active cotask records
-5. IF a cotask create message contains invalid payload, THEN THE CollaborationManager SHALL return success=false with a descriptive error
+1. WHEN a valid cowork create message is received on registry.cowork.create, THE CollaborationManager SHALL generate a unique task_id and allocate a topic following the pattern a2a.cowork.{task_id}
+2. WHEN a cowork is created successfully, THE CollaborationManager SHALL return the task_id and allocated topic
+3. WHEN a cowork close message is received, THE CollaborationManager SHALL remove the cowork record from storage
+4. WHEN a cowork list message is received, THE CollaborationManager SHALL return all active cowork records
+5. IF a cowork create message contains invalid payload, THEN THE CollaborationManager SHALL return success=false with a descriptive error
 
 ### Requirement 9: MQ Adapter Abstraction
 
@@ -194,7 +194,7 @@ Agent Registry is the core registration and discovery component for a Multi-Agen
 2. THE InMemoryStorage SHALL store and retrieve GroupRecords indexed by group_id
 3. THE InMemoryStorage SHALL support adding and removing agents from group membership lists
 4. THE InMemoryStorage SHALL support filtering agents by skill tags, status, and MAC address
-5. THE InMemoryStorage SHALL support storing and retrieving Discussion and Cotask records
+5. THE InMemoryStorage SHALL support storing and retrieving Discussion and Cowork records
 6. THE InMemoryStorage SHALL be thread-safe for concurrent async access
 
 ### Requirement 14: Application Entry Point
@@ -247,7 +247,7 @@ Agent Registry is the core registration and discovery component for a Multi-Agen
 1. WHEN a user clicks an agent card, THE Dashboard SHALL navigate to the Agent Detail view for that agent
 2. THE Agent Detail view SHALL display the full AgentCard information: name, description, version, url, capabilities, skills list, transport, endpoint, and MAC address
 3. THE Agent Detail view SHALL display Registry metadata: registration_id, registered_at timestamp, last_seen timestamp, TTL, and assigned topics (unicast, multicast, broadcast)
-4. THE Agent Detail view SHALL display a statistics section showing: uptime since registration, heartbeat count (placeholder for future enrichment), active discussions participated, and active cotasks participated
+4. THE Agent Detail view SHALL display a statistics section showing: uptime since registration, heartbeat count (placeholder for future enrichment), active discussions participated, and active coworks participated
 5. THE Agent Detail view SHALL display the agent's current load information (cpu, memory, active_task_count) when available, with visual progress bars
 6. THE Agent Detail view SHALL provide a "Back to List" navigation link
 7. THE Agent Detail view SHALL display the agent's skill tags as clickable badges that filter the agent list by that skill
@@ -258,11 +258,11 @@ Agent Registry is the core registration and discovery component for a Multi-Agen
 
 #### Acceptance Criteria
 
-1. THE Agent Detail view SHALL include a Permissions section with toggle switches for: "Allow Create Discussion" and "Allow Create Cotask"
+1. THE Agent Detail view SHALL include a Permissions section with toggle switches for: "Allow Create Discussion" and "Allow Create Cowork"
 2. WHEN a permission toggle is changed, THE Dashboard SHALL send a PATCH request to the REST API to persist the permission change
-3. THE REST API SHALL expose PATCH /api/v1/agents/{agent_id}/permissions accepting a JSON body with allow_create_discussion (boolean) and allow_create_cotask (boolean) fields
-4. THE default permissions for a newly registered agent SHALL be allow_create_discussion=true and allow_create_cotask=true
+3. THE REST API SHALL expose PATCH /api/v1/agents/{agent_id}/permissions accepting a JSON body with allow_create_discussion (boolean) and allow_create_cowork (boolean) fields
+4. THE default permissions for a newly registered agent SHALL be allow_create_discussion=true and allow_create_cowork=true
 5. WHEN an agent with allow_create_discussion=false sends a registry.discussion.create message, THE CollaborationManager SHALL return success=false with error "PERMISSION_DENIED: agent not allowed to create discussions"
-6. WHEN an agent with allow_create_cotask=false sends a registry.cotask.create message, THE CollaborationManager SHALL return success=false with error "PERMISSION_DENIED: agent not allowed to create cotasks"
+6. WHEN an agent with allow_create_cowork=false sends a registry.cowork.create message, THE CollaborationManager SHALL return success=false with error "PERMISSION_DENIED: agent not allowed to create coworks"
 7. THE InMemoryStorage SHALL store AgentPermissions as part of the AgentRecord
 8. THE Agent List card SHALL display a small lock icon overlay when any permission is restricted for that agent

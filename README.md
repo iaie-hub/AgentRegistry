@@ -139,9 +139,9 @@ registry:
     discussion_create: registry.discussion.create     # Create discussion group
     discussion_close: registry.discussion.close       # Close discussion group
     discussion_list: registry.discussion.list         # List active discussions
-    cotask_create: registry.cotask.create             # Create collaborative task
-    cotask_close: registry.cotask.close               # Close collaborative task
-    cotask_list: registry.cotask.list                 # List active cotasks
+    cowork_create: registry.cowork.create             # Create collaborative task
+    cowork_close: registry.cowork.close               # Close collaborative task
+    cowork_list: registry.cowork.list                 # List active coworks
 ```
 
 If the `topics` section is omitted, all subjects use the defaults shown above. You can override individual fields as needed, for example to add an environment prefix:
@@ -198,9 +198,9 @@ Available parameters for testing specific topics:
 - `discussion_create`: Create discussion group
 - `discussion_list`: List active discussions
 - `discussion_close`: Close discussion group
-- `cotask_create`: Create collaborative task
-- `cotask_list`: List active tasks
-- `cotask_close`: Close collaborative task
+- `cowork_create`: Create collaborative task
+- `cowork_list`: List active tasks
+- `cowork_close`: Close collaborative task
 
 
 ## 📄 Documentation

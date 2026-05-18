@@ -2,11 +2,15 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDiscussions } from '../composables/useDiscussions'
+import { createDiscussion } from '../api/registry'
+import CreateDiscussionModal from '../components/CreateDiscussionModal.vue'
 
 const router = useRouter()
 const { discussions, total, count, page, pageSize, totalPages, loading, error, refresh, goToPage } = useDiscussions()
 
 const searchQuery = ref('')
+const showCreate = ref(false)
+const createError = ref('')
 
 onMounted(() => {
   refresh()
@@ -31,33 +35,94 @@ function formatDate(iso: string) {
 function viewDetail(id: string) {
   router.push({ name: 'discussion-detail', params: { id } })
 }
+
+async function onCreateSubmit(form: {
+  agentId: string
+  topicName: string
+  description: string
+  tags: string[]
+}) {
+  createError.value = ''
+  try {
+    await createDiscussion({
+      agent_id: form.agentId,
+      topic_name: form.topicName,
+      description: form.description,
+      tags: form.tags,
+    })
+    showCreate.value = false
+    await refresh()
+  } catch (err: unknown) {
+    const detail =
+      err && typeof err === 'object' && 'response' in err
+        ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+        : undefined
+    createError.value = detail ?? (err instanceof Error ? err.message : String(err))
+    // Re-open modal with error shown — reset submitting state via a small trick:
+    // the modal resets on next open; surface the error in the view for now.
+    showCreate.value = false
+  }
+}
 </script>
 
 <template>
   <div>
+    <!-- Create Discussion Modal -->
+    <CreateDiscussionModal
+      v-if="showCreate"
+      @submit="onCreateSubmit"
+      @cancel="showCreate = false"
+    />
+
     <!-- Page header -->
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-slate-900">Discussions</h1>
         <p class="mt-1 text-sm text-slate-500">Active open-topic discussion groups between agents</p>
       </div>
-      <button
-        @click="refresh()"
-        :disabled="loading"
-        class="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="h-4 w-4"
-          :class="{ 'animate-spin': loading }"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="2"
+      <div class="flex items-center gap-2">
+        <button
+          @click="showCreate = true"
+          class="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 transition-all active:scale-95 cursor-pointer"
         >
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+          </svg>
+          Start Discussion
+        </button>
+        <button
+          @click="refresh()"
+          :disabled="loading"
+          class="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-4 w-4"
+            :class="{ 'animate-spin': loading }"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          {{ loading ? 'Refreshing...' : 'Refresh' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Create error banner -->
+    <div v-if="createError" class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+      </svg>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm text-red-700">{{ createError }}</p>
+      </div>
+      <button @click="createError = ''" class="text-red-400 hover:text-red-600 cursor-pointer flex-shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
         </svg>
-        {{ loading ? 'Refreshing...' : 'Refresh' }}
       </button>
     </div>
 
@@ -111,10 +176,15 @@ function viewDetail(id: string) {
         <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
       </svg>
       <h3 class="mt-4 text-sm font-medium text-slate-900">No active discussions</h3>
-      <p class="mt-1 text-sm text-slate-500">Discussions will appear here once agents create them via MQ.</p>
-      <button @click="refresh()" class="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer">
-        Refresh List
-      </button>
+      <p class="mt-1 text-sm text-slate-500">Start a discussion or wait for agents to create them via MQ.</p>
+      <div class="mt-4 flex items-center gap-2">
+        <button @click="showCreate = true" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer">
+          Start Discussion
+        </button>
+        <button @click="refresh()" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+          Refresh List
+        </button>
+      </div>
     </div>
 
     <!-- No results from search -->

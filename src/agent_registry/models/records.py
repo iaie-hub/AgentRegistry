@@ -1,7 +1,7 @@
 """Record models for Agent Registry storage.
 
-Defines AgentRecord, GroupRecord, DiscussionRecord, CotaskRecord,
-and supporting types (GroupingCriteria, AgentPermissions).
+Defines AgentRecord, GroupRecord, DiscussionRecord, CoworkRecord,
+and supporting types (GroupingCriteria, AgentPermissions, DiscussionMessage).
 """
 
 from datetime import UTC, datetime
@@ -17,7 +17,7 @@ class AgentPermissions(BaseModel):
     """Per-agent permission flags controlling collaboration capabilities."""
 
     allow_create_discussion: bool = True
-    allow_create_cotask: bool = True
+    allow_create_cowork: bool = True
 
 
 class GroupingCriteria(BaseModel):
@@ -55,10 +55,11 @@ class GroupRecord(BaseModel):
 
 
 class ParticipantEntry(BaseModel):
-    """A single participant in a discussion or cotask."""
+    """A single participant in a discussion or cowork."""
 
     agent_id: str
     joined_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
 
 
 class DiscussionRecord(BaseModel):
@@ -74,7 +75,7 @@ class DiscussionRecord(BaseModel):
     participants: list[ParticipantEntry] = []
 
 
-class CotaskRecord(BaseModel):
+class CoworkRecord(BaseModel):
     """Internal storage record for an active collaborative task."""
 
     task_id: str

@@ -12,16 +12,19 @@ Endpoints:
 - PATCH /agents/{agent_id}/permissions → AgentService.update_permissions
 - POST /messages/send          → MessageService.send
 
-Collaboration (read-only, direct storage access — no MQ round-trip):
+Collaboration:
 - GET  /discussions            → list all active discussions
+- POST /discussions            → create a new discussion (HTTP trigger)
 - GET  /discussions/{id}       → get a single discussion with participants
-- GET  /cotasks                → list all active cotasks
-- GET  /cotasks/{id}           → get a single cotask with participants
+- GET  /coworks                → list all active coworks
+- POST /coworks                → create a new cowork (HTTP trigger)
+- GET  /coworks/{id}           → get a single cowork with participants
 """
 
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel
 
 from agent_registry.core.agent import (
     AgentNotFoundError,
@@ -30,6 +33,7 @@ from agent_registry.core.agent import (
     MQUnavailableError,
 )
 from agent_registry.core.message import MessageService
+from agent_registry.models.envelope import RegistryEnvelope
 from agent_registry.models.messages import MessageSendRequest, MessageSendResponse
 
 router = APIRouter()
@@ -200,8 +204,28 @@ async def send_message(request: Request, body: MessageSendRequest):
 
 
 # ---------------------------------------------------------------------------
-# Collaboration routes (read-only, direct storage — no MQ round-trip)
+# Collaboration routes (read-only GET + write POST via CollaborationManager)
 # ---------------------------------------------------------------------------
+
+
+class CreateDiscussionRequest(BaseModel):
+    """POST /discussions request body."""
+
+    agent_id: str
+    topic_name: str
+    description: str = ""
+    tags: list[str] = []
+    conversation: list[str] = []
+
+
+class CreateCoworkRequest(BaseModel):
+    """POST /coworks request body."""
+
+    agent_id: str
+    task_name: str
+    description: str = ""
+    required_skills: list[str] = []
+    conversation: list[str] = []
 
 
 @router.get("/discussions")
@@ -237,20 +261,59 @@ async def get_discussion(request: Request, discussion_id: str):
     return record.model_dump()
 
 
-@router.get("/cotasks")
-async def list_cotasks(
+@router.post("/discussions")
+async def create_discussion_http(body: CreateDiscussionRequest, request: Request):
+    """Create a new discussion session via HTTP (Web UI trigger).
+
+    Reuses the same CollaborationManager business logic as the NATS path.
+    Requires the agent to be registered, online, and have allow_create_discussion.
+    """
+    collaboration = request.app.state.collaboration
+    if collaboration is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"success": False, "error": "CollaborationManager unavailable", "code": "SERVICE_UNAVAILABLE"},
+        )
+
+    envelope = RegistryEnvelope(
+        source=body.agent_id,
+        message_type="req",
+        action="discussion_create",
+        resource_type="collaboration",
+        payload={
+            "topic_name": body.topic_name,
+            "description": body.description,
+            "tags": body.tags,
+            "conversation": body.conversation,
+        },
+    )
+    result = await collaboration.handle_discussion_create(envelope)
+    if not result.success:
+        raise HTTPException(
+            status_code=400,
+            detail={"success": False, "error": result.error, "code": "CREATE_FAILED"},
+        )
+    return {
+        "success": True,
+        "discussion_id": result.discussion_id,
+        "topic": result.topic,
+    }
+
+
+@router.get("/coworks")
+async def list_coworks(
     request: Request,
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
 ):
     """List all active collaborative tasks with participants, with pagination."""
-    cotasks = await request.app.state.storage.list_cotasks()
-    total = len(cotasks)
+    coworks = await request.app.state.storage.list_coworks()
+    total = len(coworks)
     start = (page - 1) * page_size
     end = start + page_size
-    page_items = cotasks[start:end]
+    page_items = coworks[start:end]
     return {
-        "cotasks": [c.model_dump() for c in page_items],
+        "coworks": [c.model_dump() for c in page_items],
         "count": len(page_items),
         "total": total,
         "page": page,
@@ -258,13 +321,52 @@ async def list_cotasks(
     }
 
 
-@router.get("/cotasks/{task_id}")
-async def get_cotask(request: Request, task_id: str):
+@router.get("/coworks/{task_id}")
+async def get_cowork(request: Request, task_id: str):
     """Get a single collaborative task by ID, including participants."""
-    record = await request.app.state.storage.get_cotask(task_id)
+    record = await request.app.state.storage.get_cowork(task_id)
     if not record:
         raise HTTPException(
             status_code=404,
-            detail={"success": False, "error": f"Cotask '{task_id}' not found", "code": "NOT_FOUND"},
+            detail={"success": False, "error": f"Cowork '{task_id}' not found", "code": "NOT_FOUND"},
         )
     return record.model_dump()
+
+
+@router.post("/coworks")
+async def create_cowork_http(body: CreateCoworkRequest, request: Request):
+    """Create a new collaborative task via HTTP (Web UI trigger).
+
+    Reuses the same CollaborationManager business logic as the NATS path.
+    Requires the agent to be registered, online, and have allow_create_cowork.
+    """
+    collaboration = request.app.state.collaboration
+    if collaboration is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"success": False, "error": "CollaborationManager unavailable", "code": "SERVICE_UNAVAILABLE"},
+        )
+
+    envelope = RegistryEnvelope(
+        source=body.agent_id,
+        message_type="req",
+        action="cowork_create",
+        resource_type="cowork",
+        payload={
+            "task_name": body.task_name,
+            "description": body.description,
+            "required_skills": body.required_skills,
+            "conversation": body.conversation,
+        },
+    )
+    result = await collaboration.handle_cowork_create(envelope)
+    if not result.success:
+        raise HTTPException(
+            status_code=400,
+            detail={"success": False, "error": result.error, "code": "CREATE_FAILED"},
+        )
+    return {
+        "success": True,
+        "task_id": result.task_id,
+        "topic": result.topic,
+    }

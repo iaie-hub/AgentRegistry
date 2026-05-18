@@ -100,17 +100,17 @@ Registry 启动后订阅以下 NATS subject，按功能模块分组。
 
 | Subject | 默认值 | 处理器 | 说明 |
 |---------|--------|--------|------|
-| `cotask_create` | `registry.cotask.create` | `_on_cotask_create` | 创建协作任务 |
-| `cotask_close` | `registry.cotask.close` | `_on_cotask_close` | 关闭协作任务 |
-| `cotask_list` | `registry.cotask.list` | `_on_cotask_list` | 列出所有协作任务 |
-| `cotask_get` | `registry.cotask.get` | `_on_cotask_get` | 查询协作任务详情 |
+| `cowork_create` | `registry.cowork.create` | `_on_cowork_create` | 创建协作任务 |
+| `cowork_close` | `registry.cowork.close` | `_on_cowork_close` | 关闭协作任务 |
+| `cowork_list` | `registry.cowork.list` | `_on_cowork_list` | 列出所有协作任务 |
+| `cowork_get` | `registry.cowork.get` | `_on_cowork_get` | 查询协作任务详情 |
 
 ### 2.5 数据面通配符订阅（CollaborationManager）
 
 | Subject 模式 | 处理器 | 处理的 action | 说明 |
 |-------------|--------|--------------|------|
 | `a2a.discussion.*` | `_on_discussion_message` | `join`、`leave` | 追踪讨论组参与者加入/离开 |
-| `a2a.cotask.*` | `_on_cotask_message` | `join`、`leave` | 追踪协作任务参与者加入/离开 |
+| `a2a.cowork.*` | `_on_cowork_message` | `join`、`leave` | 追踪协作任务参与者加入/离开 |
 
 > **注意**：数据面通配符订阅虽然会收到发往对应 topic 的所有消息，但处理器只响应 `join`/`leave` 控制动作。`action="message"` 等 agent 间通信消息会在处理器入口处被过滤丢弃，同时对不存在的 `discussion_id`/`task_id` 的控制动作也会记录 warning 并忽略。
 
@@ -133,12 +133,12 @@ registry.discussion.create
 registry.discussion.close
 registry.discussion.list
 registry.discussion.get
-registry.cotask.create
-registry.cotask.close
-registry.cotask.list
-registry.cotask.get
+registry.cowork.create
+registry.cowork.close
+registry.cowork.list
+registry.cowork.get
 a2a.discussion.*          # 通配符，数据面，仅处理控制动作
-a2a.cotask.*              # 通配符，数据面，仅处理控制动作
+a2a.cowork.*              # 通配符，数据面，仅处理控制动作
 ```
 
 ---

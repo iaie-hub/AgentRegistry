@@ -17,8 +17,8 @@ REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读�
 | POST | `/api/v1/messages/send` | 向指定 Topic 发送消息 | MQ Publish |
 | GET | `/api/v1/discussions` | 查询所有讨论组（支持分页） | 直接读取存储 |
 | GET | `/api/v1/discussions/{discussion_id}` | 查询单个讨论组（含参与者） | 直接读取存储 |
-| GET | `/api/v1/cotasks` | 查询所有协作任务（支持分页） | 直接读取存储 |
-| GET | `/api/v1/cotasks/{task_id}` | 查询单个协作任务（含参与者） | 直接读取存储 |
+| GET | `/api/v1/coworks` | 查询所有协作任务（支持分页） | 直接读取存储 |
+| GET | `/api/v1/coworks/{task_id}` | 查询单个协作任务（含参与者） | 直接读取存储 |
 
 ---
 
@@ -162,7 +162,7 @@ Agent 主动注销，释放 Topic 资源。
 ```json
 {
   "allow_create_discussion": true,
-  "allow_create_cotask": false
+  "allow_create_cowork": false
 }
 ```
 
@@ -261,7 +261,7 @@ Agent 主动注销，释放 Topic 资源。
 
 #### 查询所有协作任务
 
-**`GET /api/v1/cotasks`**
+**`GET /api/v1/coworks`**
 
 返回所有活跃协作任务，包含参与者列表。支持分页。
 
@@ -276,10 +276,10 @@ Agent 主动注销，释放 Topic 资源。
 
 ```json
 {
-  "cotasks": [
+  "coworks": [
     {
       "task_id": "task-e5f6a7b8",
-      "topic": "a2a.cotask.task-e5f6a7b8",
+      "topic": "a2a.cowork.task-e5f6a7b8",
       "creator_id": "agent-001",
       "task_name": "全栈部署",
       "description": "协作完成 VM 创建、模型部署、监控配置",
@@ -300,14 +300,14 @@ Agent 主动注销，释放 Topic 资源。
 
 #### 查询单个协作任务
 
-**`GET /api/v1/cotasks/{task_id}`**
+**`GET /api/v1/coworks/{task_id}`**
 
 返回指定协作任务的完整记录，含参与者列表及加入时间。
 
 **Response 404:**
 
 ```json
-{ "success": false, "error": "Cotask 'task-xxx' not found", "code": "NOT_FOUND" }
+{ "success": false, "error": "Cowork 'task-xxx' not found", "code": "NOT_FOUND" }
 ```
 
 ---

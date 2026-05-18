@@ -211,7 +211,7 @@ class AgentService:
     ) -> dict:
         """Update collaboration permission flags for an agent.
 
-        Accepted keys in *body*: allow_create_discussion, allow_create_cotask.
+        Accepted keys in *body*: allow_create_discussion, allow_create_cowork.
         Unknown keys are silently ignored.
 
         Args:
@@ -230,8 +230,8 @@ class AgentService:
 
         if "allow_create_discussion" in body:
             record.permissions.allow_create_discussion = body["allow_create_discussion"]
-        if "allow_create_cotask" in body:
-            record.permissions.allow_create_cotask = body["allow_create_cotask"]
+        if "allow_create_cowork" in body:
+            record.permissions.allow_create_cowork = body["allow_create_cowork"]
 
         await self._storage.put_agent(agent_id, record)
         return {"success": True, "permissions": record.permissions.model_dump()}

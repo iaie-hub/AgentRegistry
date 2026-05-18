@@ -72,10 +72,10 @@ class TopicsConfig(BaseModel):
     discussion_close: str = "registry.discussion.close"
     discussion_list: str = "registry.discussion.list"
     discussion_get: str = "registry.discussion.get"
-    cotask_create: str = "registry.cotask.create"
-    cotask_close: str = "registry.cotask.close"
-    cotask_list: str = "registry.cotask.list"
-    cotask_get: str = "registry.cotask.get"
+    cowork_create: str = "registry.cowork.create"
+    cowork_close: str = "registry.cowork.close"
+    cowork_list: str = "registry.cowork.list"
+    cowork_get: str = "registry.cowork.get"
 
 
 class RegistryConfig(BaseModel):

@@ -1,9 +1,9 @@
 import { ref } from 'vue'
-import { fetchCotasks, fetchCotask } from '@/api/registry'
-import type { CotaskRecord } from '@/api/registry'
+import { fetchCoworks, fetchCowork } from '@/api/registry'
+import type { CoworkRecord } from '@/api/registry'
 
-export function useCotasks() {
-  const cotasks = ref<CotaskRecord[]>([])
+export function useCoworks() {
+  const coworks = ref<CoworkRecord[]>([])
   const total = ref(0)
   const count = ref(0)
   const page = ref(1)
@@ -15,17 +15,17 @@ export function useCotasks() {
     loading.value = true
     error.value = null
     try {
-      const response = await fetchCotasks({
+      const response = await fetchCoworks({
         page: params?.page ?? page.value,
         page_size: params?.page_size ?? pageSize.value,
       })
-      cotasks.value = response.cotasks || []
+      coworks.value = response.coworks || []
       total.value = response.total || 0
       count.value = response.count || 0
       page.value = response.page || 1
       pageSize.value = response.page_size || 20
     } catch (e: any) {
-      error.value = e.message || 'Failed to fetch cotasks'
+      error.value = e.message || 'Failed to fetch coworks'
     } finally {
       loading.value = false
     }
@@ -38,7 +38,7 @@ export function useCotasks() {
   const totalPages = () => Math.ceil(total.value / pageSize.value) || 1
 
   return {
-    cotasks,
+    coworks,
     total,
     count,
     page,
@@ -51,8 +51,8 @@ export function useCotasks() {
   }
 }
 
-export function useCotask(taskId: string) {
-  const cotask = ref<CotaskRecord | null>(null)
+export function useCowork(taskId: string) {
+  const cowork = ref<CoworkRecord | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -60,13 +60,13 @@ export function useCotask(taskId: string) {
     loading.value = true
     error.value = null
     try {
-      cotask.value = await fetchCotask(taskId)
+      cowork.value = await fetchCowork(taskId)
     } catch (e: any) {
-      error.value = e.message || 'Cotask not found'
+      error.value = e.message || 'Cowork not found'
     } finally {
       loading.value = false
     }
   }
 
-  return { cotask, loading, error, load }
+  return { cowork, loading, error, load }
 }

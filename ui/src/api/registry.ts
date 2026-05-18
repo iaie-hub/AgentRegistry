@@ -112,11 +112,30 @@ export async function fetchDiscussion(discussionId: string): Promise<DiscussionR
   return data
 }
 
+export interface CreateDiscussionPayload {
+  agent_id: string
+  topic_name: string
+  description?: string
+  tags?: string[]
+  conversation?: string[]
+}
+
+export interface CreateDiscussionResponse {
+  success: boolean
+  discussion_id: string
+  topic: string
+}
+
+export async function createDiscussion(payload: CreateDiscussionPayload): Promise<CreateDiscussionResponse> {
+  const { data } = await api.post('/discussions', payload)
+  return data
+}
+
 // ---------------------------------------------------------------------------
-// Cotask APIs
+// Cowork APIs
 // ---------------------------------------------------------------------------
 
-export interface CotaskRecord {
+export interface CoworkRecord {
   task_id: string
   topic: string
   creator_id: string
@@ -127,16 +146,35 @@ export interface CotaskRecord {
   participants: ParticipantEntry[]
 }
 
-export interface CotasksResponse extends PaginatedResponse {
-  cotasks: CotaskRecord[]
+export interface CoworksResponse extends PaginatedResponse {
+  coworks: CoworkRecord[]
 }
 
-export async function fetchCotasks(params?: PaginationParams): Promise<CotasksResponse> {
-  const { data } = await api.get('/cotasks', { params })
+export async function fetchCoworks(params?: PaginationParams): Promise<CoworksResponse> {
+  const { data } = await api.get('/coworks', { params })
   return data
 }
 
-export async function fetchCotask(taskId: string): Promise<CotaskRecord> {
-  const { data } = await api.get(`/cotasks/${taskId}`)
+export async function fetchCowork(taskId: string): Promise<CoworkRecord> {
+  const { data } = await api.get(`/coworks/${taskId}`)
+  return data
+}
+
+export interface CreateCoworkPayload {
+  agent_id: string
+  task_name: string
+  description?: string
+  required_skills?: string[]
+  conversation?: string[]
+}
+
+export interface CreateCoworkResponse {
+  success: boolean
+  task_id: string
+  topic: string
+}
+
+export async function createCowork(payload: CreateCoworkPayload): Promise<CreateCoworkResponse> {
+  const { data } = await api.post('/coworks', payload)
   return data
 }

@@ -37,7 +37,7 @@
 | `source` | `string` | 发送方 `agent_id`；Registry 发送时为 `"registry"` |
 | `seq` | `int` | 发送方自身序号，各方独立维护 |
 | `action` | `string` | 操作名称；`req` 与对应 `res` 的 `action` 相同，不加 `_response` 后缀 |
-| `resource_type` | `string` | 资源类型：`agent` / `collaboration` / `cotask` / `discussion` |
+| `resource_type` | `string` | 资源类型：`agent` / `collaboration` / `cowork` / `discussion` |
 | `payload` | `object` | 业务消息体 |
 | `reply_to` | `string?` | 仅 `req` 消息填写临时 Subject；`res` 和 `event` 固定为 `null` |
 
@@ -76,10 +76,10 @@
 | `registry.discussion.close` | Request-Reply | 关闭讨论组 |
 | `registry.discussion.list` | Request-Reply | 列出所有讨论组 |
 | `registry.discussion.get` | Request-Reply | 查询单个讨论组 |
-| `registry.cotask.create` | Request-Reply | 创建协作任务 |
-| `registry.cotask.close` | Request-Reply | 关闭协作任务 |
-| `registry.cotask.list` | Request-Reply | 列出所有协作任务 |
-| `registry.cotask.get` | Request-Reply | 查询单个协作任务 |
+| `registry.cowork.create` | Request-Reply | 创建协作任务 |
+| `registry.cowork.close` | Request-Reply | 关闭协作任务 |
+| `registry.cowork.list` | Request-Reply | 列出所有协作任务 |
+| `registry.cowork.get` | Request-Reply | 查询单个协作任务 |
 
 ### 事件面（Registry → 订阅者）
 
@@ -96,7 +96,7 @@
 | `a2a.agent.group.{group_id}` | Publish | 组播消息 |
 | `a2a.agent.broadcast.all` | Publish | 广播消息 |
 | `a2a.discussion.{discussion_id}` | Publish | 讨论组内消息（Registry 监听 join/leave） |
-| `a2a.cotask.{task_id}` | Publish | 协作任务内消息（Registry 监听 join/leave） |
+| `a2a.cowork.{task_id}` | Publish | 协作任务内消息（Registry 监听 join/leave） |
 
 ---
 
@@ -582,15 +582,15 @@ class DiscussionCreateResponse(BaseModel):
 
 ### 7.1 创建协作任务
 
-**Subject:** `registry.cotask.create`  
+**Subject:** `registry.cowork.create`  
 **模式:** Request-Reply  
-**action:** `cotask_create`  
+**action:** `cowork_create`  
 **resource_type:** `collaboration`
 
 **请求 Payload:**
 
 ```python
-class CotaskCreatePayload(BaseModel):
+class CoworkCreatePayload(BaseModel):
     task_name: str                           # 协作任务名称
     description: str                         # 任务描述
     required_skills: list[str]               # 所需能力标签列表
@@ -602,14 +602,14 @@ class CotaskCreatePayload(BaseModel):
 **响应 Payload:**
 
 ```python
-class CotaskCreateResponse(BaseModel):
+class CoworkCreateResponse(BaseModel):
     success: bool
     task_id: Optional[str] = None            # 格式: task-{8位hex}
-    topic: Optional[str] = None              # a2a.cotask.{task_id}
+    topic: Optional[str] = None              # a2a.cowork.{task_id}
     error: Optional[str] = None
 ```
 
-**权限控制:** 若 Agent 的 `allow_create_cotask=false`，返回 `PERMISSION_DENIED` 错误。
+**权限控制:** 若 Agent 的 `allow_create_cowork=false`，返回 `PERMISSION_DENIED` 错误。
 
 **创建成功后，Registry 自动向 `a2a.agent.broadcast.all` 发布广播通知：**
 
@@ -620,12 +620,12 @@ class CotaskCreateResponse(BaseModel):
   "message_type": "event",
   "source":       "agent-001",
   "seq":          0,
-  "action":       "cotask.created",
-  "resource_type":"cotask",
+  "action":       "cowork.created",
+  "resource_type":"cowork",
   "reply_to":     null,
   "payload": {
     "task_id": "task-e5f6a7b8",
-    "topic": "a2a.cotask.task-e5f6a7b8",
+    "topic": "a2a.cowork.task-e5f6a7b8",
     "content": { "text": "全栈部署" }
   }
 }
@@ -640,7 +640,7 @@ class CotaskCreateResponse(BaseModel):
   "message_type": "req",
   "source":       "agent-001",
   "seq":          1,
-  "action":       "cotask_create",
+  "action":       "cowork_create",
   "resource_type":"collaboration",
   "reply_to":     "_INBOX.task001",
   "payload": {
@@ -661,13 +661,13 @@ class CotaskCreateResponse(BaseModel):
   "message_type": "res",
   "source":       "registry",
   "seq":          1,
-  "action":       "cotask_create",
+  "action":       "cowork_create",
   "resource_type":"collaboration",
   "reply_to":     null,
   "payload": {
     "success": true,
     "task_id": "task-e5f6a7b8",
-    "topic": "a2a.cotask.task-e5f6a7b8",
+    "topic": "a2a.cowork.task-e5f6a7b8",
     "error": null
   }
 }
@@ -677,9 +677,9 @@ class CotaskCreateResponse(BaseModel):
 
 ### 7.2 关闭协作任务
 
-**Subject:** `registry.cotask.close`  
+**Subject:** `registry.cowork.close`  
 **模式:** Request-Reply  
-**action:** `cotask_close`  
+**action:** `cowork_close`  
 **resource_type:** `collaboration`
 
 **请求 Payload:**
@@ -698,9 +698,9 @@ class CotaskCreateResponse(BaseModel):
 
 ### 7.3 列出所有协作任务
 
-**Subject:** `registry.cotask.list`  
+**Subject:** `registry.cowork.list`  
 **模式:** Request-Reply  
-**action:** `cotask_list`  
+**action:** `cowork_list`  
 **resource_type:** `collaboration`
 
 **请求 Payload:** `{}` （空对象）
@@ -709,10 +709,10 @@ class CotaskCreateResponse(BaseModel):
 
 ```json
 {
-  "cotasks": [
+  "coworks": [
     {
       "task_id": "task-e5f6a7b8",
-      "topic": "a2a.cotask.task-e5f6a7b8",
+      "topic": "a2a.cowork.task-e5f6a7b8",
       "creator_id": "agent-001",
       "task_name": "全栈部署",
       "description": "协作完成 VM 创建、模型部署、监控配置",
@@ -732,9 +732,9 @@ class CotaskCreateResponse(BaseModel):
 
 ### 7.4 查询单个协作任务
 
-**Subject:** `registry.cotask.get`  
+**Subject:** `registry.cowork.get`  
 **模式:** Request-Reply  
-**action:** `cotask_get`  
+**action:** `cowork_get`  
 **resource_type:** `collaboration`
 
 **请求 Payload:**
@@ -748,9 +748,9 @@ class CotaskCreateResponse(BaseModel):
 ```json
 {
   "success": true,
-  "cotask": {
+  "cowork": {
     "task_id": "task-e5f6a7b8",
-    "topic": "a2a.cotask.task-e5f6a7b8",
+    "topic": "a2a.cowork.task-e5f6a7b8",
     "creator_id": "agent-001",
     "task_name": "全栈部署",
     "description": "协作完成 VM 创建、模型部署、监控配置",
@@ -768,7 +768,7 @@ class CotaskCreateResponse(BaseModel):
 
 ## 8. Agent 间直接通信（数据面）
 
-注册成功后，Registry 在响应中返回 `TopicAssignment`，包含三类通信 Topic。Agent 订阅这些 Topic 后，可直接与其他 Agent 通信；消息**不经过 Registry 转发**，Registry 仅旁路监听 `a2a.discussion.*` 和 `a2a.cotask.*` 以追踪参与者状态。
+注册成功后，Registry 在响应中返回 `TopicAssignment`，包含三类通信 Topic。Agent 订阅这些 Topic 后，可直接与其他 Agent 通信；消息**不经过 Registry 转发**，Registry 仅旁路监听 `a2a.discussion.*` 和 `a2a.cowork.*` 以追踪参与者状态。
 
 ### 8.1 单播（Unicast）
 
@@ -830,7 +830,7 @@ class CotaskCreateResponse(BaseModel):
 | 触发事件 | `action` 字段 |
 |---------|---------------|
 | 讨论组创建成功（`registry.discussion.create`） | `discussion.created` |
-| 协作任务创建成功（`registry.cotask.create`） | `cotask.created` |
+| 协作任务创建成功（`registry.cowork.create`） | `cowork.created` |
 
 **消息示例（Agent 自定义广播）:**
 
@@ -852,11 +852,11 @@ class CotaskCreateResponse(BaseModel):
 
 ## 9. 参与者追踪（数据面旁路监听）
 
-Registry 订阅 `a2a.discussion.*` 和 `a2a.cotask.*` 通配符，自动追踪参与者的加入和离开。Agent 无需向 Registry 发送额外请求，只需在对应 Topic 上发布标准消息即可。
+Registry 订阅 `a2a.discussion.*` 和 `a2a.cowork.*` 通配符，自动追踪参与者的加入和离开。Agent 无需向 Registry 发送额外请求，只需在对应 Topic 上发布标准消息即可。
 
 ### 加入讨论组 / 协作任务
 
-**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cotask.{task_id}`  
+**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cowork.{task_id}`  
 **模式:** Publish（Fire-and-Forget）  
 **action:** `join`
 
@@ -878,7 +878,7 @@ Registry 收到后自动将 `agent-002` 及当前时间戳记录到对应 Record
 
 ### 离开讨论组 / 协作任务
 
-**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cotask.{task_id}`  
+**Subject:** `a2a.discussion.{discussion_id}` 或 `a2a.cowork.{task_id}`  
 **模式:** Publish（Fire-and-Forget）  
 **action:** `leave`
 
@@ -1012,8 +1012,8 @@ class SkillInvokeResponse(BaseModel):
 | `topic_name and description are required` | 创建讨论组缺少必填字段 |
 | `task_name and description are required` | 创建协作任务缺少必填字段 |
 | `PERMISSION_DENIED: agent not allowed to create discussions` | Agent 无讨论组创建权限 |
-| `PERMISSION_DENIED: agent not allowed to create cotasks` | Agent 无协作任务创建权限 |
+| `PERMISSION_DENIED: agent not allowed to create coworks` | Agent 无协作任务创建权限 |
 | `Discussion '{id}' not found` | 讨论组不存在 |
-| `Cotask '{id}' not found` | 协作任务不存在 |
+| `Cowork '{id}' not found` | 协作任务不存在 |
 | `discussion_id is required` | 关闭/查询讨论组缺少 ID |
 | `task_id is required` | 关闭/查询协作任务缺少 ID |

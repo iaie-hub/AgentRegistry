@@ -15,7 +15,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { name: 'agents', route: '/agents', icon: 'agents', label: 'Agents' },
   { name: 'discussions', route: '/discussions', icon: 'discussions', label: 'Discussions' },
-  { name: 'cotasks', route: '/cotasks', icon: 'cotasks', label: 'Cotasks' },
+  { name: 'coworks', route: '/coworks', icon: 'coworks', label: 'Coworks' },
   { name: 'mcp', route: '/mcp', icon: 'mcp', label: 'MCP' },
   { name: 'skills', route: '/skills', icon: 'skills', label: 'Skills' },
   { name: 'stats', route: '/stats', icon: 'stats', label: 'Statistics' },
@@ -64,8 +64,8 @@ function navigate(item: NavItem) {
           <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
         </svg>
 
-        <!-- Cotasks icon -->
-        <svg v-if="item.icon === 'cotasks'" class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <!-- Coworks icon -->
+        <svg v-if="item.icon === 'coworks'" class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
         </svg>
 

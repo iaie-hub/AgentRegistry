@@ -1,7 +1,7 @@
 """Request/response payload models for all Registry MQ messages.
 
 Defines payloads for: registration, heartbeat, deregistration, discovery,
-events, discussion, cotask, and the HeartbeatMessage convenience model.
+events, discussion, cowork, and the HeartbeatMessage convenience model.
 """
 
 from datetime import UTC, datetime
@@ -184,12 +184,12 @@ class DiscussionGetResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Collaboration - Cotask
+# Collaboration - Cowork
 # ---------------------------------------------------------------------------
 
 
-class CotaskCreatePayload(BaseModel):
-    """registry.cotask.create request payload."""
+class CoworkCreatePayload(BaseModel):
+    """registry.cowork.create request payload."""
 
     task_name: str
     description: str
@@ -199,8 +199,8 @@ class CotaskCreatePayload(BaseModel):
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
 
 
-class CotaskCreateResponse(BaseModel):
-    """registry.cotask.create response payload."""
+class CoworkCreateResponse(BaseModel):
+    """registry.cowork.create response payload."""
 
     success: bool
     task_id: Optional[str] = None
@@ -208,11 +208,11 @@ class CotaskCreateResponse(BaseModel):
     error: Optional[str] = None
 
 
-class CotaskGetResponse(BaseModel):
-    """registry.cotask.get / GET /cotasks/{id} response payload."""
+class CoworkGetResponse(BaseModel):
+    """registry.cowork.get / GET /coworks/{id} response payload."""
 
     success: bool
-    cotask: Optional[dict[str, Any]] = None  # serialized CotaskRecord
+    cowork: Optional[dict[str, Any]] = None  # serialized CoworkRecord
     error: Optional[str] = None
 
 

@@ -96,7 +96,7 @@ async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
     # Start API server if enabled
     if config.registry.api.enabled:
         api_config = config.registry.api
-        app = create_app(api_config, mq=mq, storage=storage, topics=config.registry.topics)
+        app = create_app(api_config, mq=mq, storage=storage, topics=config.registry.topics, collaboration=collaboration_manager)
 
         server_config = uvicorn.Config(
             app,

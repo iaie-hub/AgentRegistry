@@ -395,7 +395,7 @@ onUnmounted(() => {
           </div>
           <div class="text-center p-3 bg-slate-50 rounded-lg">
             <div class="text-lg font-bold text-slate-900">0</div>
-            <div class="text-xs text-slate-500 mt-0.5">Active Cotasks</div>
+            <div class="text-xs text-slate-500 mt-0.5">Active Coworks</div>
           </div>
         </div>
       </section>
@@ -417,10 +417,10 @@ onUnmounted(() => {
             @update:modelValue="onPermissionChange('allow_create_discussion', $event)"
           />
           <PermissionToggle
-            v-model="agent.permissions.allow_create_cotask"
-            label="Allow Create Cotask"
+            v-model="agent.permissions.allow_create_cowork"
+            label="Allow Create Cowork"
             description="Allow this agent to create collaborative tasks"
-            @update:modelValue="onPermissionChange('allow_create_cotask', $event)"
+            @update:modelValue="onPermissionChange('allow_create_cowork', $event)"
           />
         </div>
       </section>

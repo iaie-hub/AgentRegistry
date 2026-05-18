@@ -13,19 +13,19 @@ Usage:
     PYTHONPATH=src python tests/test_nats_topics.py discussion_join    --target disc-a1b2c3d4
     PYTHONPATH=src python tests/test_nats_topics.py discussion_send    --target disc-a1b2c3d4 --message "Hello"
     PYTHONPATH=src python tests/test_nats_topics.py discussion_close   --target disc-a1b2c3d4
-    PYTHONPATH=src python tests/test_nats_topics.py cotask_create
-    PYTHONPATH=src python tests/test_nats_topics.py cotask_join        --target task-e5f6a7b8
-    PYTHONPATH=src python tests/test_nats_topics.py cotask_send        --target task-e5f6a7b8 --message "Hello"
-    PYTHONPATH=src python tests/test_nats_topics.py cotask_close       --target task-e5f6a7b8
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_create
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_join        --target task-e5f6a7b8
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_send        --target task-e5f6a7b8 --message "Hello"
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_close       --target task-e5f6a7b8
 
 Behaviour notes:
-  - discussion_create / cotask_create: after creation, auto-joins the group,
+  - discussion_create / cowork_create: after creation, auto-joins the group,
     subscribes to its topic, and listens for messages until Ctrl+C, then
     closes the group/task and deregisters the agent.
-  - discussion_join / cotask_join: joins an existing group/task by ID and
+  - discussion_join / cowork_join: joins an existing group/task by ID and
     listens for messages until Ctrl+C.
-  - discussion_send / cotask_send: sends a single test message to the group/task.
-  - discussion_close / cotask_close: closes the group/task specified by --target.
+  - discussion_send / cowork_send: sends a single test message to the group/task.
+  - discussion_close / cowork_close: closes the group/task specified by --target.
     If --target is omitted, creates one first then closes it.
   - register: registers the agent, listens on all assigned topics, sends
     heartbeats every 60 s, and deregisters cleanly on Ctrl+C.
@@ -98,10 +98,10 @@ TOPICS = {
     "discussion_close":  _TOPICS_CFG.get("discussion_close",  "registry.discussion.close"),
     "discussion_list":   _TOPICS_CFG.get("discussion_list",   "registry.discussion.list"),
     "discussion_get":    _TOPICS_CFG.get("discussion_get",    "registry.discussion.get"),
-    "cotask_create":    _TOPICS_CFG.get("cotask_create",     "registry.cotask.create"),
-    "cotask_close":     _TOPICS_CFG.get("cotask_close",      "registry.cotask.close"),
-    "cotask_list":      _TOPICS_CFG.get("cotask_list",       "registry.cotask.list"),
-    "cotask_get":       _TOPICS_CFG.get("cotask_get",        "registry.cotask.get"),
+    "cowork_create":    _TOPICS_CFG.get("cowork_create",     "registry.cowork.create"),
+    "cowork_close":     _TOPICS_CFG.get("cowork_close",      "registry.cowork.close"),
+    "cowork_list":      _TOPICS_CFG.get("cowork_list",       "registry.cowork.list"),
+    "cowork_get":       _TOPICS_CFG.get("cowork_get",        "registry.cowork.get"),
 }
 
 REQUEST_TIMEOUT = 5.0  # seconds
@@ -559,43 +559,43 @@ async def test_discussion_get(nc: nats.aio.client.Client, discussion_id: str) ->
 
 
 # ---------------------------------------------------------------------------
-# Cotask helpers
+# Cowork helpers
 # ---------------------------------------------------------------------------
 
-async def _join_cotask(nc: nats.aio.client.Client, task_id: str) -> None:
-    """Publish a join message to the cotask topic (fire-and-forget)."""
-    cotask_topic = f"a2a.cotask.{task_id}"
+async def _join_cowork(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Publish a join message to the cowork topic (fire-and-forget)."""
+    cowork_topic = f"a2a.cowork.{task_id}"
     await send_fire_and_forget(
-        nc, cotask_topic,
-        source=TEST_AGENT_ID, action="join", resource_type="cotask",
+        nc, cowork_topic,
+        source=TEST_AGENT_ID, action="join", resource_type="cowork",
         payload={
             "action": "join",
             "agent_id": TEST_AGENT_ID,
             "offered_skills": ["vm", "network"],
         },
     )
-    logger.info(f"[cotask] joined {cotask_topic}")
+    logger.info(f"[cowork] joined {cowork_topic}")
 
 
-async def _close_cotask(nc: nats.aio.client.Client, task_id: str) -> None:
-    """Close a cotask via Registry."""
+async def _close_cowork(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Close a cowork via Registry."""
     resp = await send_and_wait_reply(
-        nc, TOPICS["cotask_close"],
-        source=TEST_AGENT_ID, action="cotask_close", resource_type="collaboration",
+        nc, TOPICS["cowork_close"],
+        source=TEST_AGENT_ID, action="cowork_close", resource_type="collaboration",
         payload={"task_id": task_id},
     )
-    print_result(f"cotask_close → {TOPICS['cotask_close']} (id={task_id})", resp)
+    print_result(f"cowork_close → {TOPICS['cowork_close']} (id={task_id})", resp)
 
 
-async def _listen_cotask(nc: nats.aio.client.Client, task_id: str) -> None:
-    """Subscribe to cotask topic and block until Ctrl+C."""
-    cotask_topic = f"a2a.cotask.{task_id}"
+async def _listen_cowork(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Subscribe to cowork topic and block until Ctrl+C."""
+    cowork_topic = f"a2a.cowork.{task_id}"
 
     async def handler(msg):
-        print_received(cotask_topic, msg.data)
+        print_received(cowork_topic, msg.data)
 
-    sub = await nc.subscribe(cotask_topic, cb=handler)
-    logger.info(f"[cotask] listening on {cotask_topic} — press Ctrl+C to exit")
+    sub = await nc.subscribe(cowork_topic, cb=handler)
+    logger.info(f"[cowork] listening on {cowork_topic} — press Ctrl+C to exit")
     try:
         while True:
             await asyncio.sleep(1)
@@ -606,16 +606,16 @@ async def _listen_cotask(nc: nats.aio.client.Client, task_id: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Cotask tests
+# Cowork tests
 # ---------------------------------------------------------------------------
 
-async def test_cotask_create(
+async def test_cowork_create(
     nc: nats.aio.client.Client,
     is_standalone: bool = False,
 ) -> str | None:
-    """Create a cotask, auto-join, listen for messages.
+    """Create a cowork, auto-join, listen for messages.
 
-    Standalone: blocks until Ctrl+C, then closes the cotask.
+    Standalone: blocks until Ctrl+C, then closes the cowork.
     Suite mode: returns task_id immediately (no blocking).
     """
     broadcast_topic = "a2a.agent.broadcast.all"
@@ -627,10 +627,10 @@ async def test_cotask_create(
     broadcast_sub = await nc.subscribe(broadcast_topic, cb=_on_broadcast)
 
     resp = await send_and_wait_reply(
-        nc, TOPICS["cotask_create"],
-        source=TEST_AGENT_ID, action="cotask_create", resource_type="collaboration",
+        nc, TOPICS["cowork_create"],
+        source=TEST_AGENT_ID, action="cowork_create", resource_type="collaboration",
         payload={
-            "task_name": "Integration Test Cotask",
+            "task_name": "Integration Test Cowork",
             "description": "A collaborative task created during integration testing",
             "required_skills": ["vm", "network"],
             "priority": "normal",
@@ -640,7 +640,7 @@ async def test_cotask_create(
             ],
         },
     )
-    print_result(f"cotask_create → {TOPICS['cotask_create']}", resp)
+    print_result(f"cowork_create → {TOPICS['cowork_create']}", resp)
 
     await asyncio.sleep(0.5)
     await broadcast_sub.unsubscribe()
@@ -662,7 +662,7 @@ async def test_cotask_create(
             p = json.loads(resp).get("payload", {})
             task_id = p.get("task_id")
             if task_id:
-                logger.info(f"[cotask_create] id={task_id}, topic={p.get('topic')}")
+                logger.info(f"[cowork_create] id={task_id}, topic={p.get('topic')}")
         except Exception:
             pass
 
@@ -671,61 +671,61 @@ async def test_cotask_create(
 
     if is_standalone:
         # Auto-join then listen; close on exit
-        await _join_cotask(nc, task_id)
+        await _join_cowork(nc, task_id)
         try:
-            await _listen_cotask(nc, task_id)
+            await _listen_cowork(nc, task_id)
         finally:
-            await _close_cotask(nc, task_id)
+            await _close_cowork(nc, task_id)
 
     return task_id
 
 
-async def test_cotask_join(nc: nats.aio.client.Client, task_id: str) -> None:
-    """Join an existing cotask and listen for messages until Ctrl+C."""
-    await _join_cotask(nc, task_id)
-    await _listen_cotask(nc, task_id)
+async def test_cowork_join(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Join an existing cowork and listen for messages until Ctrl+C."""
+    await _join_cowork(nc, task_id)
+    await _listen_cowork(nc, task_id)
 
 
-async def test_cotask_send(
+async def test_cowork_send(
     nc: nats.aio.client.Client,
     task_id: str,
     message: str = "这是一条来自集成测试的协作消息",
 ) -> None:
-    """Send a single test message to a cotask group."""
-    cotask_topic = f"a2a.cotask.{task_id}"
+    """Send a single test message to a cowork group."""
+    cowork_topic = f"a2a.cowork.{task_id}"
     await send_fire_and_forget(
-        nc, cotask_topic,
-        source=TEST_AGENT_ID, action="message", resource_type="cotask",
+        nc, cowork_topic,
+        source=TEST_AGENT_ID, action="message", resource_type="cowork",
         payload={
             "action": "message",
             "agent_id": TEST_AGENT_ID,
             "message": message,
         },
     )
-    logger.info(f"[cotask_send] sent to {cotask_topic}: {message!r}")
+    logger.info(f"[cowork_send] sent to {cowork_topic}: {message!r}")
 
 
-async def test_cotask_close(nc: nats.aio.client.Client, task_id: str) -> None:
-    """Close the specified cotask."""
-    await _close_cotask(nc, task_id)
+async def test_cowork_close(nc: nats.aio.client.Client, task_id: str) -> None:
+    """Close the specified cowork."""
+    await _close_cowork(nc, task_id)
 
 
-async def test_cotask_list(nc: nats.aio.client.Client) -> None:
+async def test_cowork_list(nc: nats.aio.client.Client) -> None:
     resp = await send_and_wait_reply(
-        nc, TOPICS["cotask_list"],
-        source=TEST_AGENT_ID, action="cotask_list", resource_type="collaboration",
+        nc, TOPICS["cowork_list"],
+        source=TEST_AGENT_ID, action="cowork_list", resource_type="collaboration",
         payload={},
     )
-    print_result(f"cotask_list → {TOPICS['cotask_list']}", resp)
+    print_result(f"cowork_list → {TOPICS['cowork_list']}", resp)
 
 
-async def test_cotask_get(nc: nats.aio.client.Client, task_id: str) -> None:
+async def test_cowork_get(nc: nats.aio.client.Client, task_id: str) -> None:
     resp = await send_and_wait_reply(
-        nc, TOPICS["cotask_get"],
-        source=TEST_AGENT_ID, action="cotask_get", resource_type="collaboration",
+        nc, TOPICS["cowork_get"],
+        source=TEST_AGENT_ID, action="cowork_get", resource_type="collaboration",
         payload={"task_id": task_id},
     )
-    print_result(f"cotask_get → {TOPICS['cotask_get']} (id={task_id})", resp)
+    print_result(f"cowork_get → {TOPICS['cowork_get']} (id={task_id})", resp)
 
 
 # ---------------------------------------------------------------------------
@@ -755,13 +755,13 @@ async def run_all(nc: nats.aio.client.Client) -> None:
         await test_discussion_send(nc, disc_id, "全套测试消息 — 讨论组")
         await test_discussion_close(nc, disc_id)
 
-    # 4. Cotask lifecycle
-    task_id = await test_cotask_create(nc, is_standalone=False)
-    await test_cotask_list(nc)
+    # 4. Cowork lifecycle
+    task_id = await test_cowork_create(nc, is_standalone=False)
+    await test_cowork_list(nc)
     if task_id:
-        await test_cotask_get(nc, task_id)
-        await test_cotask_send(nc, task_id, "全套测试消息 — 协作任务")
-        await test_cotask_close(nc, task_id)
+        await test_cowork_get(nc, task_id)
+        await test_cowork_send(nc, task_id, "全套测试消息 — 协作任务")
+        await test_cowork_close(nc, task_id)
 
     # 5. Deregister
     await _do_deregister(nc)
@@ -843,53 +843,53 @@ async def run_single(
             if disc_id:
                 await test_discussion_get(nc, disc_id)
 
-    # ── cotask_create ─────────────────────────────────────────────────────
-    elif test_name == "cotask_create":
-        await test_cotask_create(nc, is_standalone=True)
+    # ── cowork_create ─────────────────────────────────────────────────────
+    elif test_name == "cowork_create":
+        await test_cowork_create(nc, is_standalone=True)
 
-    # ── cotask_join ───────────────────────────────────────────────────────
-    elif test_name == "cotask_join":
+    # ── cowork_join ───────────────────────────────────────────────────────
+    elif test_name == "cowork_join":
         if not target:
-            print("❌  --target <task_id> is required for cotask_join")
+            print("❌  --target <task_id> is required for cowork_join")
             sys.exit(1)
-        await test_cotask_join(nc, target)
+        await test_cowork_join(nc, target)
 
-    # ── cotask_send ───────────────────────────────────────────────────────
-    elif test_name == "cotask_send":
+    # ── cowork_send ───────────────────────────────────────────────────────
+    elif test_name == "cowork_send":
         if not target:
-            print("❌  --target <task_id> is required for cotask_send")
+            print("❌  --target <task_id> is required for cowork_send")
             sys.exit(1)
-        await test_cotask_send(nc, target, message or "这是一条来自集成测试的协作消息")
+        await test_cowork_send(nc, target, message or "这是一条来自集成测试的协作消息")
 
-    # ── cotask_close ──────────────────────────────────────────────────────
-    elif test_name == "cotask_close":
+    # ── cowork_close ──────────────────────────────────────────────────────
+    elif test_name == "cowork_close":
         if target:
-            await test_cotask_close(nc, target)
+            await test_cowork_close(nc, target)
         else:
-            task_id = await test_cotask_create(nc, is_standalone=False)
+            task_id = await test_cowork_create(nc, is_standalone=False)
             if task_id:
-                await test_cotask_close(nc, task_id)
+                await test_cowork_close(nc, task_id)
 
-    # ── cotask_list ───────────────────────────────────────────────────────
-    elif test_name == "cotask_list":
-        await test_cotask_list(nc)
+    # ── cowork_list ───────────────────────────────────────────────────────
+    elif test_name == "cowork_list":
+        await test_cowork_list(nc)
 
-    # ── cotask_get ────────────────────────────────────────────────────────
-    elif test_name == "cotask_get":
+    # ── cowork_get ────────────────────────────────────────────────────────
+    elif test_name == "cowork_get":
         if target:
-            await test_cotask_get(nc, target)
+            await test_cowork_get(nc, target)
         else:
-            task_id = await test_cotask_create(nc, is_standalone=False)
+            task_id = await test_cowork_create(nc, is_standalone=False)
             if task_id:
-                await test_cotask_get(nc, task_id)
+                await test_cowork_get(nc, task_id)
 
     else:
         available = [
             "register", "discover", "deregister",
             "discussion_create", "discussion_join", "discussion_send",
             "discussion_close", "discussion_list", "discussion_get",
-            "cotask_create", "cotask_join", "cotask_send",
-            "cotask_close", "cotask_list", "cotask_get",
+            "cowork_create", "cowork_join", "cowork_send",
+            "cowork_close", "cowork_list", "cowork_get",
         ]
         print(f"❌  Unknown test: '{test_name}'")
         print(f"   Available: {', '.join(available)}")
@@ -912,10 +912,10 @@ Examples:
   python tests/test_nats_topics.py discussion_join  --target disc-xx # join existing
   python tests/test_nats_topics.py discussion_send  --target disc-xx --message "Hi"
   python tests/test_nats_topics.py discussion_close --target disc-xx # close specific
-  python tests/test_nats_topics.py cotask_create                     # create, join, listen
-  python tests/test_nats_topics.py cotask_join      --target task-xx # join existing
-  python tests/test_nats_topics.py cotask_send      --target task-xx --message "Hi"
-  python tests/test_nats_topics.py cotask_close     --target task-xx # close specific
+  python tests/test_nats_topics.py cowork_create                     # create, join, listen
+  python tests/test_nats_topics.py cowork_join      --target task-xx # join existing
+  python tests/test_nats_topics.py cowork_send      --target task-xx --message "Hi"
+  python tests/test_nats_topics.py cowork_close     --target task-xx # close specific
 """,
     )
     parser.add_argument(
@@ -933,7 +933,7 @@ Examples:
     )
     parser.add_argument(
         "--message",
-        help="Message text for discussion_send / cotask_send.",
+        help="Message text for discussion_send / cowork_send.",
     )
     return parser.parse_args()
 

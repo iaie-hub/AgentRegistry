@@ -150,28 +150,28 @@ sequenceDiagram
 
     Note over Agent1: 需要协作完成"全栈部署"任务
 
-    Agent1->>Registry: registry.cotask.create<br/>{task_name: "全栈部署", required_skills: ["vm", "model", "monitor"]}
+    Agent1->>Registry: registry.cowork.create<br/>{task_name: "全栈部署", required_skills: ["vm", "model", "monitor"]}
     Registry->>Registry: 检查 Agent1 权限
     Registry->>Registry: 生成 taskId，分配 Topic
-    Registry-->>Agent1: 返回 {topic: "a2a.cotask.fullstack-deploy-01"}
+    Registry-->>Agent1: 返回 {topic: "a2a.cowork.fullstack-deploy-01"}
 
-    Agent1->>MQ: 订阅 a2a.cotask.fullstack-deploy-01
-    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{action: "cotask.created",<br/> topic: "a2a.cotask.fullstack-deploy-01",<br/> content: {text: "全栈部署"}}
+    Agent1->>MQ: 订阅 a2a.cowork.fullstack-deploy-01
+    Agent1->>MQ: 发布到 a2a.agent.broadcast.all<br/>{action: "cowork.created",<br/> topic: "a2a.cowork.fullstack-deploy-01",<br/> content: {text: "全栈部署"}}
 
     MQ->>Agent2: 收到广播
     Agent2->>Agent2: 检查自身能力是否匹配 required_skills
     Note over Agent2: 具备 "vm" 能力 → 加入
 
-    Agent2->>MQ: 订阅 a2a.cotask.fullstack-deploy-01
-    Agent2->>MQ: 发布到 a2a.cotask.fullstack-deploy-01<br/>{action: "join", agent_id: "agent2",<br/> offered_skills: ["vm", "network"]}
+    Agent2->>MQ: 订阅 a2a.cowork.fullstack-deploy-01
+    Agent2->>MQ: 发布到 a2a.cowork.fullstack-deploy-01<br/>{action: "join", agent_id: "agent2",<br/> offered_skills: ["vm", "network"]}
 
     MQ->>AgentN: 收到广播
     AgentN->>AgentN: 不具备所需能力 → 忽略
 
     Note over Agent1, Agent2: 协作任务执行
-    Agent1->>MQ: 发布到 a2a.cotask.fullstack-deploy-01<br/>{action: "assign", target: "agent2",<br/> sub_task: "创建 4C8G 虚拟机"}
+    Agent1->>MQ: 发布到 a2a.cowork.fullstack-deploy-01<br/>{action: "assign", target: "agent2",<br/> sub_task: "创建 4C8G 虚拟机"}
     MQ->>Agent2: 收到子任务分配
-    Agent2->>MQ: 发布到 a2a.cotask.fullstack-deploy-01<br/>{action: "progress", sub_task: "创建虚拟机",<br/> status: "completed", result: {...}}
+    Agent2->>MQ: 发布到 a2a.cowork.fullstack-deploy-01<br/>{action: "progress", sub_task: "创建虚拟机",<br/> status: "completed", result: {...}}
     MQ->>Agent1: 收到子任务完成通知
 ```
 
@@ -179,17 +179,17 @@ sequenceDiagram
 
 | Subject | 方向 | 说明 |
 |---------|------|------|
-| `registry.cotask.create` | Agent → Registry | 申请创建协作任务 |
-| `registry.cotask.close` | Agent → Registry | 关闭协作任务 |
-| `registry.cotask.list` | Any → Registry | 查询活跃的协作任务列表 |
+| `registry.cowork.create` | Agent → Registry | 申请创建协作任务 |
+| `registry.cowork.close` | Agent → Registry | 关闭协作任务 |
+| `registry.cowork.list` | Any → Registry | 查询活跃的协作任务列表 |
 
 ### 2.3 创建协作任务请求/响应
 
 **请求 Payload:**
 
 ```python
-class CotaskCreatePayload(BaseModel):
-    """registry.cotask.create 请求体"""
+class CoworkCreatePayload(BaseModel):
+    """registry.cowork.create 请求体"""
     task_name: str                         # 协作任务名称
     description: str                       # 任务描述
     required_skills: list[str]             # 所需能力标签列表
@@ -202,19 +202,19 @@ class CotaskCreatePayload(BaseModel):
 **响应 Payload:**
 
 ```python
-class CotaskCreateResponse(BaseModel):
-    """registry.cotask.create 响应体"""
+class CoworkCreateResponse(BaseModel):
+    """registry.cowork.create 响应体"""
     success: bool
     task_id: Optional[str] = None
-    topic: Optional[str] = None            # 分配的协作 Topic: a2a.cotask.{taskId}
+    topic: Optional[str] = None            # 分配的协作 Topic: a2a.cowork.{taskId}
     error: Optional[str] = None
 ```
 
 ### 2.4 协作任务内消息格式
 
 ```python
-class CotaskMessage(BaseModel):
-    """a2a.cotask.{taskId} 消息体"""
+class CoworkMessage(BaseModel):
+    """a2a.cowork.{taskId} 消息体"""
     message_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     timestamp: datetime = Field(default_factory=datetime.utcnow)
     agent_id: str                          # 发送方 Agent ID
@@ -249,11 +249,11 @@ Agent 创建协作任务后，Registry 通过 `a2a.agent.broadcast.all` 广播�
   "timestamp": 1784022000000,
   "source": "agent1",
   "seq": 1,
-  "action": "cotask.created",
-  "resource_type": "cotask",
+  "action": "cowork.created",
+  "resource_type": "cowork",
   "payload": {
     "task_id": "fullstack-deploy-01",
-    "topic": "a2a.cotask.fullstack-deploy-01",
+    "topic": "a2a.cowork.fullstack-deploy-01",
     "content": {
       "text": "全栈部署",
       "description": "完成一次完整的全栈应用部署，包括虚拟机创建、模型部署和监控配置",
@@ -281,7 +281,7 @@ Agent 创建协作任务后，Registry 通过 `a2a.agent.broadcast.all` 广播�
 ### 3.1 权限控制项
 Agent 在服务端的记录结构（`AgentRecord`）中包含独立的 `permissions` 配置：
 - `allow_create_discussion` (bool): 控制该 Agent 是否允许调用 `registry.discussion.create` 发起通用讨论。
-- `allow_create_cotask` (bool): 控制该 Agent 是否允许调用 `registry.cotask.create` 发起协作任务。
+- `allow_create_cowork` (bool): 控制该 Agent 是否允许调用 `registry.cowork.create` 发起协作任务。
 
 发起协作请求时，Registry 服务端的 `CollaborationManager` 会严格检查发送方 Agent 的对应权限。若未开启，将直接拒绝并返回 `PERMISSION_DENIED` 错误。
 
@@ -290,9 +290,9 @@ Agent 在服务端的记录结构（`AgentRecord`）中包含独立的 `permissi
 
 ## 4. 协作场景对比
 
-| 维度 | 通用讨论 (Discussion) | 协作任务 (Cotask) |
+| 维度 | 通用讨论 (Discussion) | 协作任务 (Cowork) |
 |------|----------------------|-------------------|
-| Topic 前缀 | `a2a.discussion.{id}` | `a2a.cotask.{id}` |
+| Topic 前缀 | `a2a.discussion.{id}` | `a2a.cowork.{id}` |
 | 加入条件 | Agent 自主判断是否感兴趣 | Agent 自主判断是否具备所需能力 |
 | 消息模式 | 自由讨论，无结构化流程 | 结构化协作：分配子任务 → 进度上报 → 完成 |
 | 生命周期 | 手动关闭或 TTL 到期 | 任务完成/中止或 TTL 到期 |

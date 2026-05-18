@@ -75,7 +75,7 @@ src/
 │   │   ├── agent.py               # AgentCard, AgentSkill, AgentCapabilities, AgentStatus, TransportType
 │   │   ├── envelope.py            # RegistryEnvelope
 │   │   ├── messages.py            # All request/response payloads
-│   │   ├── records.py             # AgentRecord, GroupRecord, DiscussionRecord, CotaskRecord
+│   │   ├── records.py             # AgentRecord, GroupRecord, DiscussionRecord, CoworkRecord
 │   │   └── config.py              # Configuration Pydantic models
 │   ├── mq/
 │   │   ├── __init__.py
@@ -86,7 +86,7 @@ src/
 │   │   ├── registry_service.py    # RegistryService (main orchestrator)
 │   │   ├── heartbeat_manager.py   # HeartbeatManager (TTL checks, cleanup)
 │   │   ├── topic_allocator.py     # TopicAllocator (group computation, topic assignment)
-│   │   ├── collaboration.py       # CollaborationManager (Discussion + Cotask)
+│   │   ├── collaboration.py       # CollaborationManager (Discussion + Cowork)
 │   │   └── storage.py             # InMemoryStorage
 │   ├── api/
 │   │   ├── __init__.py
@@ -315,9 +315,9 @@ Config loader replaces `${VAR_NAME}` patterns in YAML string values with corresp
 | registry.discussion.create | Create discussion | Request-Reply |
 | registry.discussion.close | Close discussion | Request-Reply |
 | registry.discussion.list | List discussions | Request-Reply |
-| registry.cotask.create | Create cotask | Request-Reply |
-| registry.cotask.close | Close cotask | Request-Reply |
-| registry.cotask.list | List cotasks | Request-Reply |
+| registry.cowork.create | Create cowork | Request-Reply |
+| registry.cowork.close | Close cowork | Request-Reply |
+| registry.cowork.list | List coworks | Request-Reply |
 
 ## REST API Endpoints
 
@@ -402,7 +402,7 @@ Request body:
 ```json
 {
   "allow_create_discussion": true,
-  "allow_create_cotask": false
+  "allow_create_cowork": false
 }
 ```
 
@@ -411,7 +411,7 @@ Request body:
 ```python
 class AgentPermissions(BaseModel):
     allow_create_discussion: bool = True
-    allow_create_cotask: bool = True
+    allow_create_cowork: bool = True
 ```
 
 Added to AgentRecord:

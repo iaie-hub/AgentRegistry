@@ -37,17 +37,17 @@ Implement the Agent Registry system with a hybrid MQ Core (NATS JetStream) + RES
     - Implement `AgentDiscoverResponse` with fields: agents, total
     - Implement `AgentEventPayload` with fields: agent_id, event, topics, reason
     - Implement `DiscussionCreatePayload`, `DiscussionCreateResponse`
-    - Implement `CotaskCreatePayload`, `CotaskCreateResponse`
+    - Implement `CoworkCreatePayload`, `CoworkCreateResponse`
     - Implement `HeartbeatMessage` with validator for agent_id non-empty and status valid
     - _Requirements: 1.6, 1.7, 1.8_
 
   - [x] 1.4 Implement record models and permissions (records.py)
-    - Implement `AgentPermissions` with fields: allow_create_discussion (default True), allow_create_cotask (default True)
+    - Implement `AgentPermissions` with fields: allow_create_discussion (default True), allow_create_cowork (default True)
     - Implement `AgentRecord` with fields: registration_id, card, topics, group_ids, last_seen, registered_at, ttl, permissions
     - Implement `GroupRecord` with fields: group_id, topic, criteria (GroupingCriteria), members
     - Implement `GroupingCriteria` with fields: skill_tags, mac
     - Implement `DiscussionRecord` with fields: discussion_id, topic, creator_id, topic_name, description, tags, created_at
-    - Implement `CotaskRecord` with fields: task_id, topic, creator_id, task_name, description, required_skills, created_at
+    - Implement `CoworkRecord` with fields: task_id, topic, creator_id, task_name, description, required_skills, created_at
     - _Requirements: 13.5, 18.4, 18.7_
 
   - [x] 1.5 Implement configuration models (config.py)
@@ -91,14 +91,14 @@ Implement the Agent Registry system with a hybrid MQ Core (NATS JetStream) + RES
     - Implement group CRUD: `put_group`, `get_group`, `remove_group`
     - Implement group membership: `add_member_to_group`, `remove_member_from_group`
     - Implement discussion CRUD: `put_discussion`, `get_discussion`, `remove_discussion`, `list_discussions`
-    - Implement cotask CRUD: `put_cotask`, `get_cotask`, `remove_cotask`, `list_cotasks`
+    - Implement cowork CRUD: `put_cowork`, `get_cowork`, `remove_cowork`, `list_coworks`
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6_
 
   - [ ] 2.4 Write unit tests for in-memory storage
     - Test agent store/retrieve/remove by agent_id
     - Test group store/retrieve/remove and membership operations
     - Test agent filtering by skills, status, mac
-    - Test discussion and cotask store/retrieve/remove/list
+    - Test discussion and cowork store/retrieve/remove/list
     - Test concurrent async access safety
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6_
 
@@ -180,22 +180,22 @@ Implement the Agent Registry system with a hybrid MQ Core (NATS JetStream) + RES
     - Implement `handle_discussion_create(envelope)`: check agent permissions, generate discussion_id, allocate topic `a2a.discussion.{discussion_id}`, store record, return response
     - Implement `handle_discussion_close(envelope)`: remove discussion record
     - Implement `handle_discussion_list(envelope)`: return all active discussions
-    - Implement `handle_cotask_create(envelope)`: check agent permissions, generate task_id, allocate topic `a2a.cotask.{task_id}`, store record, return response
-    - Implement `handle_cotask_close(envelope)`: remove cotask record
-    - Implement `handle_cotask_list(envelope)`: return all active cotasks
+    - Implement `handle_cowork_create(envelope)`: check agent permissions, generate task_id, allocate topic `a2a.cowork.{task_id}`, store record, return response
+    - Implement `handle_cowork_close(envelope)`: remove cowork record
+    - Implement `handle_cowork_list(envelope)`: return all active coworks
     - Return PERMISSION_DENIED error when agent lacks permission
-    - Subscribe to `registry.discussion.*` and `registry.cotask.*` subjects on startup
+    - Subscribe to `registry.discussion.*` and `registry.cowork.*` subjects on startup
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 8.1, 8.2, 8.3, 8.4, 8.5, 18.5, 18.6_
 
   - [ ] 5.8 Write unit tests for CollaborationManager
     - Test discussion creation returns discussion_id and topic
     - Test discussion close removes record
     - Test discussion list returns active discussions
-    - Test cotask creation returns task_id and topic
-    - Test cotask close removes record
-    - Test cotask list returns active cotasks
+    - Test cowork creation returns task_id and topic
+    - Test cowork close removes record
+    - Test cowork list returns active coworks
     - Test permission denied when allow_create_discussion=false
-    - Test permission denied when allow_create_cotask=false
+    - Test permission denied when allow_create_cowork=false
     - Test invalid payload returns error
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 8.1, 8.2, 8.3, 8.4, 8.5, 18.5, 18.6_
 
@@ -315,7 +315,7 @@ Implement the Agent Registry system with a hybrid MQ Core (NATS JetStream) + RES
   - [x] 11.3 Implement Agent Detail view
     - Create `AgentDetailView.vue` displaying full AgentCard info: name, description, version, url, capabilities, skills, transport, endpoint, mac
     - Display Registry metadata: registration_id, registered_at, last_seen, TTL, assigned topics
-    - Display statistics section: uptime, heartbeat count (placeholder), active discussions, active cotasks
+    - Display statistics section: uptime, heartbeat count (placeholder), active discussions, active coworks
     - Display load information (cpu, memory, active_task_count) with visual progress bars when available
     - Add "Back to List" navigation link
     - Display skill tags as clickable badges that filter agent list by that skill
@@ -323,7 +323,7 @@ Implement the Agent Registry system with a hybrid MQ Core (NATS JetStream) + RES
 
   - [x] 11.4 Implement Permission configuration UI
     - Create `PermissionToggle.vue` component with toggle switch
-    - Add Permissions section in Agent Detail view with toggles: "Allow Create Discussion", "Allow Create Cotask"
+    - Add Permissions section in Agent Detail view with toggles: "Allow Create Discussion", "Allow Create Cowork"
     - On toggle change, send PATCH request to `/api/v1/agents/{agent_id}/permissions`
     - _Requirements: 18.1, 18.2_
 

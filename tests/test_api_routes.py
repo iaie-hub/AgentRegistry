@@ -301,7 +301,7 @@ class TestUpdatePermissions:
         await storage.put_agent("agent-1", record)
         body = {
             "allow_create_discussion": False,
-            "allow_create_cotask": True,
+            "allow_create_cowork": True,
         }
         response = client.patch(
             "/api/v1/agents/agent-1/permissions", json=body
@@ -310,7 +310,7 @@ class TestUpdatePermissions:
         data = response.json()
         assert data["success"] is True
         assert data["permissions"]["allow_create_discussion"] is False
-        assert data["permissions"]["allow_create_cotask"] is True
+        assert data["permissions"]["allow_create_cowork"] is True
 
         # Verify persisted in storage
         updated = await storage.get_agent("agent-1")
@@ -323,14 +323,14 @@ class TestUpdatePermissions:
         record = _make_agent_record("agent-1")
         await storage.put_agent("agent-1", record)
         # Only update one field
-        body = {"allow_create_cotask": False}
+        body = {"allow_create_cowork": False}
         response = client.patch(
             "/api/v1/agents/agent-1/permissions", json=body
         )
         assert response.status_code == 200
         data = response.json()
         assert data["permissions"]["allow_create_discussion"] is True
-        assert data["permissions"]["allow_create_cotask"] is False
+        assert data["permissions"]["allow_create_cowork"] is False
 
     def test_update_permissions_agent_not_found(self, client: TestClient):
         body = {"allow_create_discussion": False}

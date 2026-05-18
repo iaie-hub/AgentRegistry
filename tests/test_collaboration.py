@@ -52,7 +52,7 @@ def _make_envelope(
 def _make_agent_record(
     agent_id: str = "agent-1",
     allow_discussion: bool = True,
-    allow_cotask: bool = True,
+    allow_cowork: bool = True,
 ) -> AgentRecord:
     card = AgentCard(
         name=f"Agent {agent_id}",
@@ -76,7 +76,7 @@ def _make_agent_record(
         ),
         permissions=AgentPermissions(
             allow_create_discussion=allow_discussion,
-            allow_create_cotask=allow_cotask,
+            allow_create_cowork=allow_cowork,
         ),
     )
 
@@ -91,19 +91,19 @@ class TestStart:
         self, manager: CollaborationManager, mock_mq: AsyncMock
     ):
         await manager.start()
-        # 4 discussion management + 4 cotask management + 2 data-plane wildcards = 10
+        # 4 discussion management + 4 cowork management + 2 data-plane wildcards = 10
         assert mock_mq.subscribe.call_count == 10
         subjects = [call.args[0] for call in mock_mq.subscribe.call_args_list]
         assert "registry.discussion.create" in subjects
         assert "registry.discussion.close" in subjects
         assert "registry.discussion.list" in subjects
         assert "registry.discussion.get" in subjects
-        assert "registry.cotask.create" in subjects
-        assert "registry.cotask.close" in subjects
-        assert "registry.cotask.list" in subjects
-        assert "registry.cotask.get" in subjects
+        assert "registry.cowork.create" in subjects
+        assert "registry.cowork.close" in subjects
+        assert "registry.cowork.list" in subjects
+        assert "registry.cowork.get" in subjects
         assert "a2a.discussion.*" in subjects
-        assert "a2a.cotask.*" in subjects
+        assert "a2a.cowork.*" in subjects
 
 
 # ---------------------------------------------------------------------------
@@ -284,77 +284,77 @@ class TestDiscussionList:
 
 
 # ---------------------------------------------------------------------------
-# Cotask Create Tests
+# Cowork Create Tests
 # ---------------------------------------------------------------------------
 
 
-class TestCotaskCreate:
-    async def test_create_cotask_success(
+class TestCoworkCreate:
+    async def test_create_cowork_success(
         self, manager: CollaborationManager, storage: InMemoryStorage
     ):
         envelope = _make_envelope(
             source="agent-1",
             action="create",
-            resource_type="cotask",
+            resource_type="cowork",
             payload={
                 "task_name": "Full Stack Deploy",
                 "description": "Deploy model end-to-end",
                 "required_skills": ["vm", "model", "monitor"],
             },
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is True
         assert response.task_id is not None
         assert response.task_id.startswith("task-")
-        assert response.topic == f"a2a.cotask.{response.task_id}"
+        assert response.topic == f"a2a.cowork.{response.task_id}"
 
         # Verify stored
-        stored = await storage.get_cotask(response.task_id)
+        stored = await storage.get_cowork(response.task_id)
         assert stored is not None
         assert stored.task_name == "Full Stack Deploy"
         assert stored.creator_id == "agent-1"
         assert stored.required_skills == ["vm", "model", "monitor"]
 
-    async def test_create_cotask_missing_task_name(
+    async def test_create_cowork_missing_task_name(
         self, manager: CollaborationManager
     ):
         envelope = _make_envelope(
             payload={"description": "Some description"},
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is False
         assert "task_name" in response.error
 
-    async def test_create_cotask_missing_description(
+    async def test_create_cowork_missing_description(
         self, manager: CollaborationManager
     ):
         envelope = _make_envelope(
             payload={"task_name": "Some task"},
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is False
         assert "description" in response.error
 
-    async def test_create_cotask_permission_denied(
+    async def test_create_cowork_permission_denied(
         self, manager: CollaborationManager, storage: InMemoryStorage
     ):
-        # Register agent with cotask permission disabled
-        record = _make_agent_record("agent-1", allow_cotask=False)
+        # Register agent with cowork permission disabled
+        record = _make_agent_record("agent-1", allow_cowork=False)
         await storage.put_agent("agent-1", record)
 
         envelope = _make_envelope(
             source="agent-1",
             payload={
                 "task_name": "Test Task",
-                "description": "Test cotask",
+                "description": "Test cowork",
                 "required_skills": ["vm"],
             },
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is False
         assert "PERMISSION_DENIED" in response.error
 
-    async def test_create_cotask_unregistered_agent_allowed(
+    async def test_create_cowork_unregistered_agent_allowed(
         self, manager: CollaborationManager
     ):
         """Unregistered agents (no record in storage) are allowed to create."""
@@ -366,10 +366,10 @@ class TestCotaskCreate:
                 "required_skills": [],
             },
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is True
 
-    async def test_create_cotask_default_empty_required_skills(
+    async def test_create_cowork_default_empty_required_skills(
         self, manager: CollaborationManager, storage: InMemoryStorage
     ):
         envelope = _make_envelope(
@@ -378,22 +378,22 @@ class TestCotaskCreate:
                 "description": "Task without required skills",
             },
         )
-        response = await manager.handle_cotask_create(envelope)
+        response = await manager.handle_cowork_create(envelope)
         assert response.success is True
-        stored = await storage.get_cotask(response.task_id)
+        stored = await storage.get_cowork(response.task_id)
         assert stored.required_skills == []
 
 
 # ---------------------------------------------------------------------------
-# Cotask Close Tests
+# Cowork Close Tests
 # ---------------------------------------------------------------------------
 
 
-class TestCotaskClose:
-    async def test_close_cotask_success(
+class TestCoworkClose:
+    async def test_close_cowork_success(
         self, manager: CollaborationManager, storage: InMemoryStorage
     ):
-        # First create a cotask
+        # First create a cowork
         envelope = _make_envelope(
             payload={
                 "task_name": "To Close",
@@ -401,49 +401,49 @@ class TestCotaskClose:
                 "required_skills": ["vm"],
             },
         )
-        create_resp = await manager.handle_cotask_create(envelope)
+        create_resp = await manager.handle_cowork_create(envelope)
         assert create_resp.success is True
 
         # Now close it
         close_envelope = _make_envelope(
             payload={"task_id": create_resp.task_id},
         )
-        close_resp = await manager.handle_cotask_close(close_envelope)
+        close_resp = await manager.handle_cowork_close(close_envelope)
         assert close_resp.success is True
         assert close_resp.task_id == create_resp.task_id
 
         # Verify removed from storage
-        assert await storage.get_cotask(create_resp.task_id) is None
+        assert await storage.get_cowork(create_resp.task_id) is None
 
-    async def test_close_nonexistent_cotask(self, manager: CollaborationManager):
+    async def test_close_nonexistent_cowork(self, manager: CollaborationManager):
         envelope = _make_envelope(
             payload={"task_id": "nonexistent"},
         )
-        response = await manager.handle_cotask_close(envelope)
+        response = await manager.handle_cowork_close(envelope)
         assert response.success is False
         assert "not found" in response.error
 
-    async def test_close_cotask_missing_id(self, manager: CollaborationManager):
+    async def test_close_cowork_missing_id(self, manager: CollaborationManager):
         envelope = _make_envelope(payload={})
-        response = await manager.handle_cotask_close(envelope)
+        response = await manager.handle_cowork_close(envelope)
         assert response.success is False
         assert "task_id is required" in response.error
 
 
 # ---------------------------------------------------------------------------
-# Cotask List Tests
+# Cowork List Tests
 # ---------------------------------------------------------------------------
 
 
-class TestCotaskList:
-    async def test_list_cotasks_empty(self, manager: CollaborationManager):
+class TestCoworkList:
+    async def test_list_coworks_empty(self, manager: CollaborationManager):
         envelope = _make_envelope()
-        response = await manager.handle_cotask_list(envelope)
-        assert response["cotasks"] == []
+        response = await manager.handle_cowork_list(envelope)
+        assert response["coworks"] == []
         assert response["total"] == 0
 
-    async def test_list_cotasks_multiple(self, manager: CollaborationManager):
-        # Create multiple cotasks
+    async def test_list_coworks_multiple(self, manager: CollaborationManager):
+        # Create multiple coworks
         for i in range(3):
             envelope = _make_envelope(
                 payload={
@@ -452,12 +452,12 @@ class TestCotaskList:
                     "required_skills": ["vm"],
                 },
             )
-            await manager.handle_cotask_create(envelope)
+            await manager.handle_cowork_create(envelope)
 
         list_envelope = _make_envelope()
-        response = await manager.handle_cotask_list(list_envelope)
+        response = await manager.handle_cowork_list(list_envelope)
         assert response["total"] == 3
-        assert len(response["cotasks"]) == 3
+        assert len(response["coworks"]) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -490,16 +490,16 @@ class TestMQHandlers:
         last_call_args = mock_mq.publish.call_args
         assert last_call_args.args[0] == "_INBOX.reply123"
 
-    async def test_on_cotask_create_replies(
+    async def test_on_cowork_create_replies(
         self, manager: CollaborationManager, mock_mq: AsyncMock
     ):
         envelope = RegistryEnvelope(
             source="agent-1",
             action="create",
-            resource_type="cotask",
+            resource_type="cowork",
             payload={
                 "task_name": "Test",
-                "description": "Test cotask",
+                "description": "Test cowork",
                 "required_skills": ["vm"],
             },
         )
@@ -507,7 +507,7 @@ class TestMQHandlers:
         msg.data = envelope.model_dump_json().encode()
         msg.reply = "_INBOX.reply456"
 
-        await manager._on_cotask_create(msg)
+        await manager._on_cowork_create(msg)
 
         # publish is called twice: once for the broadcast, once for the reply
         assert mock_mq.publish.call_count == 2

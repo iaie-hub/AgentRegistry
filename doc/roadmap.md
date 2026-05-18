@@ -127,11 +127,11 @@ sequenceDiagram
 |----------|------|----------------|
 | `registry.agent.*` | Phase 1 ✅ | register, heartbeat, deregister, discover, event.* |
 | `registry.discussion.*` | Phase 1 ✅ | create, close, list |
-| `registry.cotask.*` | Phase 1 ✅ | create, close, list |
+| `registry.cowork.*` | Phase 1 ✅ | create, close, list |
 | `registry.mcp.*` | Phase 2 🔲 | register, heartbeat, deregister, discover, invoke |
 | `registry.skill.*` | Phase 3 🔲 | register, heartbeat, deregister, discover, invoke |
 | `a2a.agent.unicast.*` | Phase 1 ✅ | Agent 单播通信 |
 | `a2a.agent.group.*` | Phase 1 ✅ | Agent 组播通信 |
 | `a2a.agent.broadcast.*` | Phase 1 ✅ | Agent 广播通信 |
 | `a2a.discussion.*` | Phase 1 ✅ | 通用讨论组内消息交换 |
-| `a2a.cotask.*` | Phase 1 ✅ | 协作任务组内消息交换 |
+| `a2a.cowork.*` | Phase 1 ✅ | 协作任务组内消息交换 |

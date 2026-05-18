@@ -20,10 +20,10 @@ registry:
     discussion_close: registry.discussion.close
     discussion_list: registry.discussion.list
     discussion_get: registry.discussion.get
-    cotask_create: registry.cotask.create
-    cotask_close: registry.cotask.close
-    cotask_list: registry.cotask.list
-    cotask_get: registry.cotask.get
+    cowork_create: registry.cowork.create
+    cowork_close: registry.cowork.close
+    cowork_list: registry.cowork.list
+    cowork_get: registry.cowork.get
 
   api:
     enabled: true
