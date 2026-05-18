@@ -72,6 +72,7 @@ class AgentRegisterResponse(BaseModel):
 
     success: bool
     registration_id: Optional[str] = None
+    agent_id: Optional[str] = None  # effective agent_id after suffix assignment
     topics: Optional[TopicAssignment] = None
     ttl: int = 30000
     error: Optional[str] = None

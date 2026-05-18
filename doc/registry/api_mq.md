@@ -137,6 +137,7 @@ class AgentRegisterPayload(BaseModel):
 class AgentRegisterResponse(BaseModel):
     success: bool
     registration_id: Optional[str] = None
+    agent_id: Optional[str] = None           # 分配的有效 Agent ID (处理同名冲突后的最终 ID)
     topics: Optional[TopicAssignment] = None
     ttl: int = 30000                         # ms，心跳超时时间
     error: Optional[str] = None
@@ -210,6 +211,7 @@ class TopicAssignment(BaseModel):
   "payload": {
     "success": true,
     "registration_id": "reg-agent-001-a1b2c3d4",
+    "agent_id": "agent-001",
     "topics": {
       "unicast": "a2a.agent.unicast.agent-001",
       "multicast": ["a2a.agent.group.grp-a1b2c3d4e5f6"],
@@ -410,6 +412,7 @@ class DiscussionCreatePayload(BaseModel):
     tags: list[str] = []                     # 标签，便于其他 Agent 判断是否感兴趣
     max_participants: Optional[int] = None   # 最大参与人数，None=不限
     ttl: Optional[int] = None               # 存活时间(ms)，None=手动关闭
+    conversation: Optional[list] = []        # 可选，初始化对话历史
 ```
 
 **响应 Payload:**
@@ -439,7 +442,12 @@ class DiscussionCreateResponse(BaseModel):
   "payload": {
     "discussion_id": "disc-a1b2c3d4",
     "topic": "a2a.discussion.disc-a1b2c3d4",
-    "content": { "text": "模型部署策略" }
+    "content": {
+      "text": "模型部署策略",
+      "description": "讨论蓝绿部署与金丝雀发布的适用场景",
+      "tags": ["deployment", "strategy"],
+      "conversation": []
+    }
   }
 }
 ```
@@ -597,6 +605,7 @@ class CoworkCreatePayload(BaseModel):
     max_participants: Optional[int] = None
     ttl: Optional[int] = None
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    conversation: Optional[list] = []        # 可选，初始化对话历史
 ```
 
 **响应 Payload:**
@@ -626,7 +635,12 @@ class CoworkCreateResponse(BaseModel):
   "payload": {
     "task_id": "task-e5f6a7b8",
     "topic": "a2a.cowork.task-e5f6a7b8",
-    "content": { "text": "全栈部署" }
+    "content": {
+      "text": "全栈部署",
+      "description": "协作完成 VM 创建、模型部署、监控配置",
+      "required_skills": ["vm", "model", "monitor"],
+      "conversation": []
+    }
   }
 }
 ```

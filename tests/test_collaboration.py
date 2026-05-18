@@ -31,7 +31,10 @@ def mock_mq() -> AsyncMock:
 
 
 @pytest.fixture
-def manager(mock_mq: AsyncMock, storage: InMemoryStorage) -> CollaborationManager:
+async def manager(mock_mq: AsyncMock, storage: InMemoryStorage) -> CollaborationManager:
+    # Register "agent-1" by default in memory storage to satisfy registration checks
+    record = _make_agent_record("agent-1")
+    await storage.put_agent("agent-1", record)
     return CollaborationManager(mq=mock_mq, storage=storage)
 
 
@@ -174,10 +177,10 @@ class TestDiscussionCreate:
         assert response.success is False
         assert "PERMISSION_DENIED" in response.error
 
-    async def test_create_discussion_unregistered_agent_allowed(
+    async def test_create_discussion_unregistered_agent_rejected(
         self, manager: CollaborationManager
     ):
-        """Unregistered agents (no record in storage) are allowed to create."""
+        """Unregistered agents (no record in storage) are rejected."""
         envelope = _make_envelope(
             source="unknown-agent",
             payload={
@@ -186,7 +189,8 @@ class TestDiscussionCreate:
             },
         )
         response = await manager.handle_discussion_create(envelope)
-        assert response.success is True
+        assert response.success is False
+        assert "AGENT_NOT_REGISTERED" in response.error
 
     async def test_create_discussion_default_empty_tags(
         self, manager: CollaborationManager, storage: InMemoryStorage
@@ -354,10 +358,10 @@ class TestCoworkCreate:
         assert response.success is False
         assert "PERMISSION_DENIED" in response.error
 
-    async def test_create_cowork_unregistered_agent_allowed(
+    async def test_create_cowork_unregistered_agent_rejected(
         self, manager: CollaborationManager
     ):
-        """Unregistered agents (no record in storage) are allowed to create."""
+        """Unregistered agents (no record in storage) are rejected."""
         envelope = _make_envelope(
             source="unknown-agent",
             payload={
@@ -367,7 +371,8 @@ class TestCoworkCreate:
             },
         )
         response = await manager.handle_cowork_create(envelope)
-        assert response.success is True
+        assert response.success is False
+        assert "AGENT_NOT_REGISTERED" in response.error
 
     async def test_create_cowork_default_empty_required_skills(
         self, manager: CollaborationManager, storage: InMemoryStorage

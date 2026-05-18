@@ -52,7 +52,7 @@ class RegistryService:
         self._topic_allocator = topic_allocator
         self._egress = egress
         self._topics = topics or TopicsConfig()
-        self._default_ttl = 30000  # ms
+        self._default_ttl = 180000  # ms (180 seconds)
 
     async def start(self) -> None:
         """Subscribe to registry subjects."""
@@ -185,9 +185,12 @@ class RegistryService:
     ) -> AgentRegisterResponse:
         """Process agent registration.
 
-        Validates the AgentCard, computes group/topic assignments, stores the
+        Validates the AgentCard, checks for agent_id conflicts, stores the
         record, and broadcasts an online event for new registrations.
-        Handles idempotent re-registration by updating existing records.
+
+        If the requested agent_id is already occupied, returns a failure with
+        error code "AGENT_ID_CONFLICT". The caller is responsible for generating
+        a unique agent_id (e.g. by appending a UUID suffix) and retrying.
         """
         # Validate AgentCard from payload
         try:
@@ -196,6 +199,21 @@ class RegistryService:
             logger.warning("Invalid AgentCard in register payload: %s", e)
             return AgentRegisterResponse(
                 success=False, error=f"Invalid AgentCard: {e}"
+            )
+
+        # ------------------------------------------------------------------
+        # Conflict detection: reject if agent_id is already occupied.
+        # ------------------------------------------------------------------
+        existing = await self._storage.get_agent(card.agent_id)
+        if existing:
+            logger.info(
+                "agent_id '%s' already occupied — rejecting registration (source='%s')",
+                card.agent_id,
+                envelope.source,
+            )
+            return AgentRegisterResponse(
+                success=False,
+                error="AGENT_ID_CONFLICT",
             )
 
         # Extract all skill tags for grouping
@@ -210,15 +228,8 @@ class RegistryService:
             group_id, card.agent_id, all_tags, card.mac,
         )
 
-        # Check for existing agent (idempotent re-registration)
-        existing = await self._storage.get_agent(card.agent_id)
-
-        if existing:
-            logger.debug("Agent '%s' already registered, handling re-registration", card.agent_id)
-            return await self._handle_reregistration(existing, card, all_tags, group_id)
-        else:
-            logger.debug("New agent '%s', handling first-time registration", card.agent_id)
-            return await self._handle_new_registration(card, all_tags, group_id)
+        logger.debug("New agent '%s', handling first-time registration", card.agent_id)
+        return await self._handle_new_registration(card, all_tags, group_id)
 
     async def _handle_reregistration(
         self,
@@ -291,6 +302,7 @@ class RegistryService:
         return AgentRegisterResponse(
             success=True,
             registration_id=existing.registration_id,
+            agent_id=card.agent_id,
             topics=topics,
             ttl=self._default_ttl,
         )
@@ -371,6 +383,7 @@ class RegistryService:
         return AgentRegisterResponse(
             success=True,
             registration_id=registration_id,
+            agent_id=card.agent_id,
             topics=topics,
             ttl=self._default_ttl,
         )

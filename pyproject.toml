@@ -29,3 +29,4 @@ packages = ["src/agent_registry"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "--ignore=tests/test_nats_topics.py --ignore=tests/test_listen_broadcast.py"

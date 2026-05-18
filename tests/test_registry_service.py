@@ -166,27 +166,30 @@ class TestHandleRegister:
         assert response.registration_id is not None
         assert response.registration_id.startswith("reg-agent-1-")
         assert response.topics is not None
-        assert response.topics.unicast == "a2a.agent.unicast.agent-1"
+        assigned_id = response.agent_id
+        assert assigned_id.startswith("agent-1-")
+        assert response.topics.unicast == f"a2a.agent.unicast.{assigned_id}"
         assert response.topics.broadcast == "a2a.agent.broadcast.all"
         assert response.ttl == 30000
 
         # Verify stored
-        record = await storage.get_agent("agent-1")
+        record = await storage.get_agent(assigned_id)
         assert record is not None
-        assert record.card.agent_id == "agent-1"
+        assert record.card.agent_id == assigned_id
 
     async def test_new_registration_broadcasts_online_event(
         self, service: RegistryService, mq: FakeMQAdapter
     ):
         envelope = _make_register_envelope("agent-1")
-        await service.handle_register(envelope)
+        response = await service.handle_register(envelope)
+        assigned_id = response.agent_id
 
         # Should have published an online event
         assert len(mq.published) == 1
         subject, data = mq.published[0]
         assert subject == "registry.agent.event.online"
         event_envelope = json.loads(data)
-        assert event_envelope["payload"]["agent_id"] == "agent-1"
+        assert event_envelope["payload"]["agent_id"] == assigned_id
         assert event_envelope["payload"]["event"] == "online"
 
     async def test_new_registration_creates_group(
@@ -195,15 +198,16 @@ class TestHandleRegister:
         envelope = _make_register_envelope(
             "agent-1", mac="AA:BB:CC:DD:EE:01", skill_tags=[["vm", "network"]]
         )
-        await service.handle_register(envelope)
+        response = await service.handle_register(envelope)
+        assigned_id = response.agent_id
 
-        record = await storage.get_agent("agent-1")
+        record = await storage.get_agent(assigned_id)
         assert record is not None
         assert len(record.group_ids) == 1
 
         group = await storage.get_group(record.group_ids[0])
         assert group is not None
-        assert "agent-1" in group.members
+        assert assigned_id in group.members
 
     async def test_idempotent_reregistration(
         self, service: RegistryService, storage: InMemoryStorage, mq: FakeMQAdapter
@@ -211,14 +215,17 @@ class TestHandleRegister:
         envelope = _make_register_envelope("agent-1", skill_tags=[["vm"]])
         resp1 = await service.handle_register(envelope)
         assert resp1.success is True
+        assigned_id = resp1.agent_id
 
         # Clear published messages
         mq.published.clear()
 
-        # Re-register same agent
-        resp2 = await service.handle_register(envelope)
+        # Re-register same agent using assigned_id
+        re_envelope = _make_register_envelope(assigned_id, skill_tags=[["vm"]])
+        resp2 = await service.handle_register(re_envelope)
         assert resp2.success is True
         assert resp2.registration_id == resp1.registration_id
+        assert resp2.agent_id == resp1.agent_id
 
         # Should NOT broadcast online event for re-registration
         online_events = [
@@ -236,29 +243,30 @@ class TestHandleRegister:
             "agent-1", mac="AA:BB:CC:DD:EE:01", skill_tags=[["vm"]]
         )
         resp1 = await service.handle_register(envelope1)
-        record1 = await storage.get_agent("agent-1")
+        assigned_id = resp1.agent_id
+        record1 = await storage.get_agent(assigned_id)
         old_group_id = record1.group_ids[0]
 
-        # Re-register with different skills
+        # Re-register with different skills using assigned_id
         envelope2 = _make_register_envelope(
-            "agent-1", mac="AA:BB:CC:DD:EE:01", skill_tags=[["network", "storage"]]
+            assigned_id, mac="AA:BB:CC:DD:EE:01", skill_tags=[["network", "storage"]]
         )
         resp2 = await service.handle_register(envelope2)
-        record2 = await storage.get_agent("agent-1")
+        record2 = await storage.get_agent(assigned_id)
         new_group_id = record2.group_ids[0]
 
         # Group should have changed
         assert old_group_id != new_group_id
 
-        # Old group should not have agent-1
+        # Old group should not have assigned_id
         old_group = await storage.get_group(old_group_id)
         if old_group:
-            assert "agent-1" not in old_group.members
+            assert assigned_id not in old_group.members
 
-        # New group should have agent-1
+        # New group should have assigned_id
         new_group = await storage.get_group(new_group_id)
         assert new_group is not None
-        assert "agent-1" in new_group.members
+        assert assigned_id in new_group.members
 
     async def test_invalid_agent_card_returns_error(self, service: RegistryService):
         # Missing required fields
@@ -290,37 +298,39 @@ class TestHandleDeregister:
     ):
         # First register
         reg_envelope = _make_register_envelope("agent-1", skill_tags=[["vm"]])
-        await service.handle_register(reg_envelope)
+        response = await service.handle_register(reg_envelope)
+        assigned_id = response.agent_id
         mq.published.clear()
 
         # Then deregister
         dereg_envelope = RegistryEnvelope(
-            source="agent-1",
+            source=assigned_id,
             action="deregister",
             resource_type="agent",
-            payload={"agent_id": "agent-1", "reason": "shutdown"},
+            payload={"agent_id": assigned_id, "reason": "shutdown"},
         )
         response = await service.handle_deregister(dereg_envelope)
 
         assert response.success is True
 
         # Agent should be removed
-        assert await storage.get_agent("agent-1") is None
+        assert await storage.get_agent(assigned_id) is None
 
     async def test_deregister_broadcasts_offline_event(
         self, service: RegistryService, mq: FakeMQAdapter
     ):
         # Register first
         reg_envelope = _make_register_envelope("agent-1")
-        await service.handle_register(reg_envelope)
+        response = await service.handle_register(reg_envelope)
+        assigned_id = response.agent_id
         mq.published.clear()
 
         # Deregister
         dereg_envelope = RegistryEnvelope(
-            source="agent-1",
+            source=assigned_id,
             action="deregister",
             resource_type="agent",
-            payload={"agent_id": "agent-1", "reason": "maintenance"},
+            payload={"agent_id": assigned_id, "reason": "maintenance"},
         )
         await service.handle_deregister(dereg_envelope)
 
@@ -329,7 +339,7 @@ class TestHandleDeregister:
         subject, data = mq.published[0]
         assert subject == "registry.agent.event.offline"
         event_envelope = json.loads(data)
-        assert event_envelope["payload"]["agent_id"] == "agent-1"
+        assert event_envelope["payload"]["agent_id"] == assigned_id
         assert event_envelope["payload"]["event"] == "offline"
         assert event_envelope["payload"]["reason"] == "maintenance"
 
@@ -338,24 +348,25 @@ class TestHandleDeregister:
     ):
         # Register
         reg_envelope = _make_register_envelope("agent-1", skill_tags=[["vm"]])
-        await service.handle_register(reg_envelope)
+        response = await service.handle_register(reg_envelope)
+        assigned_id = response.agent_id
 
-        record = await storage.get_agent("agent-1")
+        record = await storage.get_agent(assigned_id)
         group_id = record.group_ids[0]
 
         # Deregister
         dereg_envelope = RegistryEnvelope(
-            source="agent-1",
+            source=assigned_id,
             action="deregister",
             resource_type="agent",
-            payload={"agent_id": "agent-1"},
+            payload={"agent_id": assigned_id},
         )
         await service.handle_deregister(dereg_envelope)
 
-        # Group should not have agent-1
+        # Group should not have assigned_id
         group = await storage.get_group(group_id)
         if group:
-            assert "agent-1" not in group.members
+            assert assigned_id not in group.members
 
     async def test_deregister_nonexistent_agent_returns_error(
         self, service: RegistryService
@@ -428,7 +439,7 @@ class TestHandleDiscover:
         )
         response = await service.handle_discover(discover_envelope)
         assert response.total == 1
-        assert response.agents[0]["card"]["agent_id"] == "agent-1"
+        assert response.agents[0]["card"]["agent_id"].startswith("agent-1-")
 
     async def test_discover_filter_by_status(self, service: RegistryService):
         await service.handle_register(
@@ -471,7 +482,7 @@ class TestHandleDiscover:
         )
         response = await service.handle_discover(discover_envelope)
         assert response.total == 1
-        assert response.agents[0]["card"]["agent_id"] == "agent-1"
+        assert response.agents[0]["card"]["agent_id"].startswith("agent-1-")
 
     async def test_discover_includes_total_count(self, service: RegistryService):
         for i in range(5):
@@ -524,15 +535,16 @@ class TestNatsHandlers:
 
         # Register first
         reg_envelope = _make_register_envelope("agent-1")
-        await service.handle_register(reg_envelope)
+        response = await service.handle_register(reg_envelope)
+        assigned_id = response.agent_id
         mq.published.clear()
 
         # Deregister via handler
         dereg_envelope = RegistryEnvelope(
-            source="agent-1",
+            source=assigned_id,
             action="deregister",
             resource_type="agent",
-            payload={"agent_id": "agent-1"},
+            payload={"agent_id": assigned_id},
         )
         msg = FakeMsg(
             data=dereg_envelope.model_dump_json().encode(),
