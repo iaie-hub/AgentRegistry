@@ -1,6 +1,10 @@
 # 协作场景
 
-当前 Agent 间的通信以单播为主（源 Agent 直接向目的 Agent 发送消息）。为支持更丰富的多 Agent 协作模式，Registry 额外提供 **通用讨论** 和 **协作任务** 两种场景的 Topic 动态分配能力。
+> [!NOTE]
+> 本文档定义了 AgentRegistry 核心的协作通信协议规范。
+> 关于此协议在 **OpenClaw (mas4s) 平台**上的具体集成链路、Skill 定义以及前端 UI 落地实施方案，请参阅 [OpenClaw 协作发起机制](../openclaw/cowork.md)。如果本协议规范与平台实现方案存在冲突，以 [cowork.md](../openclaw/cowork.md) 的最新工程设计为准。
+
+当前 Agent 间的通信以单播为主（源 Agent 直接向目的 Agent 发送消息）。为支持更丰富的多 Agent 协作模式，Registry 额外提供 **通用讨论** 和 **协作任务 (Cowork)** 两种场景的 Topic 动态分配能力。
 
 ## 1. 通用讨论 (Discussion)
 
@@ -134,7 +138,7 @@ Agent 创建讨论组后，Registry 通过 `a2a.agent.broadcast.all` 广播通�
 
 ---
 
-## 2. 协作任务 (Collaborative Task)
+## 2. 协作任务 (Cowork)
 
 协作任务允许 Agent 发起一个需要多方协作完成的任务，具备所需能力的 Agent 加入协作组。
 

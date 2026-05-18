@@ -1,5 +1,9 @@
 # OpenClaw 协作发起机制
 
+> [!NOTE]
+> 本文档描述了协作机制在 OpenClaw 端的工程集成细节。
+> 关于核心的 NATS 主题拓扑、消息载荷 (Payload) 的 Pydantic 结构体以及权限管控细节，请参阅 [AgentRegistry 协作协议规范](../agent/collaboration.md)。
+
 本文档说明 OpenClaw Agent 如何通过 mas4s Web UI 对话**主动发起**讨论（Discussion）或协作任务（Cowork），以及当前缺失项与完整实现方案。
 
 > 相关文档：[加入决策机制](./join_cowork.md) — 说明其他 Agent 如何决策是否加入已发起的讨论。
