@@ -252,6 +252,74 @@ PYTHONPATH=src python tests/test_nats_topics.py cowork_send --target task-e5f6a7
 PYTHONPATH=src python tests/test_nats_topics.py cowork_close --target task-e5f6a7b8
 ```
 
+#### 广播消息发送与监听测试
+
+项目还提供了专门的脚本，用于监听 NATS 上的广播消息并模拟发送广播，便于开发调试和实时观测系统的消息拓扑。
+
+##### 1. 广播消息监听器 (`tests/test_listen_broadcast.py`)
+
+监听器默认会读取 `config/registry.yaml` 配置文件中的 NATS 连接信息和默认广播 Topic，支持以极其精美的 ANSI 彩色终端卡片形式实时输出接收到的消息。
+
+* **功能特色**：
+  * 支持自定义监听主题，且完美支持 NATS 通配符（如 `*` 匹配单级，`>` 匹配多级）。
+  * 自动解析并格式化 JSON 载荷（Pretty-print JSON）。
+  * 智能检测消息头信息并高亮提取 `Source`、`Action`、`Msg ID` 等信封字段。
+
+* **使用示例**：
+  ```bash
+  # 使用默认配置监听广播主题 (包含 a2a.agent.broadcast.all 及上下线通知事件)
+  PYTHONPATH=src python tests/test_listen_broadcast.py
+
+  # 监听自定义的主题 (例如监听 registry 前缀的所有消息以及 a2a 广播)
+  PYTHONPATH=src python tests/test_listen_broadcast.py --subjects "registry.>,a2a.agent.broadcast.all"
+
+  # 显式指定 NATS 地址与 Token 证书
+  PYTHONPATH=src python tests/test_listen_broadcast.py --url nats://127.0.0.1:4222 --token "your-secret-token"
+  ```
+
+##### 2. 测试消息发送器 (`tests/send_test_msg.py`)
+
+这是一个轻量级消息发布工具，可以往指定的 NATS Subject 发送任意测试消息。用于和监听器配合，模拟其他 Agent 广播或系统事件。
+
+* **使用示例**：
+  ```bash
+  # 向默认主题 a2a.agent.broadcast.all 发送默认消息 "Hello from the outside!"
+  python tests/send_test_msg.py
+
+  # 自定义发送的主题和消息内容
+  python tests/send_test_msg.py a2a.agent.broadcast.all "大家好，这是一条自定义广播消息！"
+
+  # 模拟发送一个 JSON 格式的 Agent 上线事件
+  python tests/send_test_msg.py registry.agent.event.online '{"source": "test-agent-001", "action": "online", "message_id": "msg_998877"}'
+  ```
+
+* **联合调试示例**：
+  1. 在**终端 1** 中启动监听器：
+     ```bash
+     PYTHONPATH=src python tests/test_listen_broadcast.py --subjects "a2a.agent.broadcast.all,registry.agent.event.online"
+     ```
+  2. 在**终端 2** 中发送测试广播消息：
+     ```bash
+     python tests/send_test_msg.py a2a.agent.broadcast.all "Hello Agent Registry!"
+     ```
+  3. 此时在**终端 1** 中，你将看到如下精美高亮的接收输出：
+     ```text
+     ╔══════════════════════════════════════════════════════════════════════════════╗
+     ║  📢  BROADCAST MESSAGE RECEIVED
+     ╚══════════════════════════════════════════════════════════════════════════════╝
+     Subject:   a2a.agent.broadcast.all
+     Time:      2026-05-18 15:35:10
+     Source:    test-sender
+     Action:    Unknown
+     Msg ID:    N/A
+     ────────────────────────────────────────────────────────────────────────────────
+     {
+       "source": "test-sender",
+       "content": "Hello Agent Registry!"
+     }
+     ════════════════════════════════════════════════════════════════════════════════
+     ```
+
 
 ## 📄 相关文档
 

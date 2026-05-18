@@ -202,6 +202,74 @@ Available parameters for testing specific topics:
 - `cowork_list`: List active tasks
 - `cowork_close`: Close collaborative task
 
+#### Broadcast Message Listening & Sending Test
+
+The project provides dedicated scripts to listen to broadcast messages on NATS and simulate sending broadcast messages, facilitating development, debugging, and real-time observation of the message topology.
+
+##### 1. Broadcast Message Listener (`tests/test_listen_broadcast.py`)
+
+The listener reads NATS connection parameters and default broadcast topics from `config/registry.yaml`. It prints incoming messages in a beautifully styled, high-impact ANSI-colored terminal card.
+
+* **Key Features**:
+  * Customizable subscription topics with support for NATS wildcards (`*` for single level, `>` for multiple levels).
+  * Automatically pretty-prints JSON payloads.
+  * Dynamically parses and highlights message envelope fields like `Source`, `Action`, and `Msg ID`.
+
+* **Usage Examples**:
+  ```bash
+  # Listen to default broadcast topics (a2a.agent.broadcast.all and online/offline event streams)
+  PYTHONPATH=src python tests/test_listen_broadcast.py
+
+  # Listen to custom subjects (e.g., all registry subtopics and the a2a broadcast topic)
+  PYTHONPATH=src python tests/test_listen_broadcast.py --subjects "registry.>,a2a.agent.broadcast.all"
+
+  # Explicitly specify NATS URL and token credential
+  PYTHONPATH=src python tests/test_listen_broadcast.py --url nats://127.0.0.1:4222 --token "your-secret-token"
+  ```
+
+##### 2. Test Message Sender (`tests/send_test_msg.py`)
+
+A lightweight publisher utility to publish a message on a given NATS subject. It works perfectly in tandem with the listener to simulate broadcasts from other agents or the system registry.
+
+* **Usage Examples**:
+  ```bash
+  # Publish a default message "Hello from the outside!" to "a2a.agent.broadcast.all"
+  python tests/send_test_msg.py
+
+  # Custom subject and custom message content
+  python tests/send_test_msg.py a2a.agent.broadcast.all "Hello, this is a custom broadcast message!"
+
+  # Simulate sending a JSON-encoded agent online event
+  python tests/send_test_msg.py registry.agent.event.online '{"source": "test-agent-001", "action": "online", "message_id": "msg_998877"}'
+  ```
+
+* **Co-debugging Example**:
+  1. In **Terminal 1**, start the broadcast listener:
+     ```bash
+     PYTHONPATH=src python tests/test_listen_broadcast.py --subjects "a2a.agent.broadcast.all,registry.agent.event.online"
+     ```
+  2. In **Terminal 2**, publish a test message:
+     ```bash
+     python tests/send_test_msg.py a2a.agent.broadcast.all "Hello Agent Registry!"
+     ```
+  3. In **Terminal 1**, you will see the beautifully formatted output:
+     ```text
+     ╔══════════════════════════════════════════════════════════════════════════════╗
+     ║  📢  BROADCAST MESSAGE RECEIVED
+     ╚══════════════════════════════════════════════════════════════════════════════╝
+     Subject:   a2a.agent.broadcast.all
+     Time:      2026-05-18 15:35:10
+     Source:    test-sender
+     Action:    Unknown
+     Msg ID:    N/A
+     ────────────────────────────────────────────────────────────────────────────────
+     {
+       "source": "test-sender",
+       "content": "Hello Agent Registry!"
+     }
+     ════════════════════════════════════════════════════════════════════════════════
+     ```
+
 
 ## 📄 Documentation
 

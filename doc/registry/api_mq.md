@@ -58,7 +58,51 @@
 
 同一个 `request_id` 的请求重发时，`message_id` 不同，消费者可通过 `message_id` 识别重复投递。
 
-**Request-Reply 模式说明：** Registry 使用 JetStream 持久消费者，`msg.reply` 为 JetStream ACK 地址而非应用层回复地址。发送方须在 `reply_to` 字段中指定一个临时 Subject（如 `_INBOX.{uuid}`），并提前订阅该 Subject 等待响应。
+### reply_to 与 Request-Reply (请求-响应) 模式设计
+
+#### 1. 核心设计痛点：JetStream ACK 劫持
+
+在标准的 NATS Core 通信中，Request-Reply 通常依赖 NATS 的原生 `msg.reply` 头部字段：
+1. 请求方发布消息并指定 `msg.reply = "_INBOX.xxxx"`
+2. 响应方处理后向 `msg.reply` 发布回包。
+
+但在 Registry 系统中，**所有控制面通道均通过 NATS JetStream 进行消息持久化与增量消费保证**。在 JetStream 的持久订阅者（Durable Consumer）模式下：
+* **`msg.reply` 的实际作用被更改为 JetStream 确认信道（ACK/NACK）**。
+* 接收方（Registry）处理完消息后，必须向原生 `msg.reply` 发送一个底层 ACK 包，否则 JetStream 会认为消息处理超时并执行重试投递。
+* 如果 Registry 直接向原生 `msg.reply` 写入业务 Response Envelope，会导致消息队列底层协议解析混乱（ACK 包失效，响应无法投递给客户端）。
+
+为了**彻底解耦 MQ 底层的 ACK 机制与应用层的业务路由**，系统设计了应用层信封字段 `reply_to`。
+
+#### 2. reply_to 交互流程与生命周期
+
+对于所有需要同步等待响应的请求（如 `registry.agent.register`）：
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Agent as Agent 发起端
+    participant MQ as NATS JetStream (MQ层)
+    participant Registry as Registry 服务端
+
+    Note over Agent: 1. 动态生成临时私有回复 Subject:<br/>_TEST_INBOX.{uuid}
+    Note over Agent: 2. 提前在后台订阅该临时回复 Subject
+    Agent->>MQ: 3. 发布请求信封 (RegistryEnvelope)<br/>[reply_to = _TEST_INBOX.{uuid}]
+    Note over MQ: 底层 msg.reply 被 JetStream 独占为 ACK 地址
+    MQ->>Registry: 4. 投递请求消息
+    Registry-->>MQ: 5. 发送 ACK 消息确认 (使用底层 msg.reply)
+    Note over Registry: 6. 业务处理完毕，构造响应信封 (message_type: res)
+    Registry->>MQ: 7. 发送响应包到业务回复通道 (使用 envelope.reply_to 字段值)
+    MQ->>Agent: 8. 投递响应消息
+    Note over Agent: 9. 接收并解析回包，随后注销并销毁临时后台订阅
+```
+
+#### 3. 字段规则与约束
+
+* **在 `message_type = "req"` 中**：
+  * **同步调用**：如果请求需要 Registry 回复（如 `register`, `discover` 等），发送方**必须**动态生成临时 Subject（建议命名格式为 `_INBOX.{uuid}` 或 `_TEST_INBOX.{uuid}`）并填入 `reply_to`。
+  * **单向调用 (Fire-and-Forget)**：如果请求不需要回复（如心跳上报 `registry.agent.heartbeat`），发送方必须将 `reply_to` 设置为 `null` 或省略该字段。
+* **在 `message_type = "res"` 中**：固定设为 `null`。
+* **在 `message_type = "event"` 中**：固定设为 `null`。
 
 ---
 
