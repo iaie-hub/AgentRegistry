@@ -1,7 +1,7 @@
 """In-memory storage layer for Agent Registry.
 
 Provides thread-safe async storage for AgentRecords, GroupRecords,
-DiscussionRecords, and CoworkRecords using asyncio Lock.
+and CoworkRecords using asyncio Lock.
 """
 
 import asyncio
@@ -11,7 +11,6 @@ from agent_registry.models.agent import AgentStatus
 from agent_registry.models.records import (
     AgentRecord,
     CoworkRecord,
-    DiscussionRecord,
     GroupRecord,
     ParticipantEntry,
 )
@@ -28,8 +27,7 @@ class InMemoryStorage:
         self._lock = asyncio.Lock()
         self._agents: dict[str, AgentRecord] = {}  # keyed by agent_id
         self._groups: dict[str, GroupRecord] = {}  # keyed by group_id
-        self._discussions: dict[str, DiscussionRecord] = {}  # keyed by discussion_id
-        self._coworks: dict[str, CoworkRecord] = {}  # keyed by task_id
+        self._coworks: dict[str, CoworkRecord] = {}  # keyed by cowork_id
 
     # -----------------------------------------------------------------------
     # Agent CRUD
@@ -141,70 +139,23 @@ class InMemoryStorage:
                 group.members.remove(agent_id)
 
     # -----------------------------------------------------------------------
-    # Discussion CRUD
+    # Cowork CRUD (unified — covers both discussion and task modes)
     # -----------------------------------------------------------------------
 
-    async def put_discussion(
-        self, discussion_id: str, record: DiscussionRecord
-    ) -> None:
-        """Store or update a discussion record."""
-        async with self._lock:
-            self._discussions[discussion_id] = record
-
-    async def get_discussion(
-        self, discussion_id: str
-    ) -> Optional[DiscussionRecord]:
-        """Retrieve a discussion record by ID, or None if not found."""
-        async with self._lock:
-            return self._discussions.get(discussion_id)
-
-    async def remove_discussion(
-        self, discussion_id: str
-    ) -> Optional[DiscussionRecord]:
-        """Remove and return a discussion record, or None if not found."""
-        async with self._lock:
-            return self._discussions.pop(discussion_id, None)
-
-    async def list_discussions(self) -> list[DiscussionRecord]:
-        """Return all stored discussion records."""
-        async with self._lock:
-            return list(self._discussions.values())
-
-    async def add_discussion_participant(
-        self, discussion_id: str, agent_id: str
-    ) -> bool:
-        """Add a participant to a discussion if not already present.
-
-        Returns True if the participant was added, False if the discussion
-        does not exist or the agent is already a participant.
-        """
-        async with self._lock:
-            record = self._discussions.get(discussion_id)
-            if record is None:
-                return False
-            if any(p.agent_id == agent_id for p in record.participants):
-                return False
-            record.participants.append(ParticipantEntry(agent_id=agent_id))
-            return True
-
-    # -----------------------------------------------------------------------
-    # Cowork CRUD
-    # -----------------------------------------------------------------------
-
-    async def put_cowork(self, task_id: str, record: CoworkRecord) -> None:
+    async def put_cowork(self, cowork_id: str, record: CoworkRecord) -> None:
         """Store or update a cowork record."""
         async with self._lock:
-            self._coworks[task_id] = record
+            self._coworks[cowork_id] = record
 
-    async def get_cowork(self, task_id: str) -> Optional[CoworkRecord]:
+    async def get_cowork(self, cowork_id: str) -> Optional[CoworkRecord]:
         """Retrieve a cowork record by ID, or None if not found."""
         async with self._lock:
-            return self._coworks.get(task_id)
+            return self._coworks.get(cowork_id)
 
-    async def remove_cowork(self, task_id: str) -> Optional[CoworkRecord]:
+    async def remove_cowork(self, cowork_id: str) -> Optional[CoworkRecord]:
         """Remove and return a cowork record, or None if not found."""
         async with self._lock:
-            return self._coworks.pop(task_id, None)
+            return self._coworks.pop(cowork_id, None)
 
     async def list_coworks(self) -> list[CoworkRecord]:
         """Return all stored cowork records."""
@@ -212,7 +163,7 @@ class InMemoryStorage:
             return list(self._coworks.values())
 
     async def add_cowork_participant(
-        self, task_id: str, agent_id: str
+        self, cowork_id: str, agent_id: str
     ) -> bool:
         """Add a participant to a cowork if not already present.
 
@@ -220,7 +171,7 @@ class InMemoryStorage:
         does not exist or the agent is already a participant.
         """
         async with self._lock:
-            record = self._coworks.get(task_id)
+            record = self._coworks.get(cowork_id)
             if record is None:
                 return False
             if any(p.agent_id == agent_id for p in record.participants):

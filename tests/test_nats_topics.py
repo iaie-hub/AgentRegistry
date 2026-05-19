@@ -9,23 +9,19 @@ Usage:
 
     # Run a single test (some accept --target for IDs):
     PYTHONPATH=src python tests/test_nats_topics.py register
-    PYTHONPATH=src python tests/test_nats_topics.py discussion_create
-    PYTHONPATH=src python tests/test_nats_topics.py discussion_join    --target disc-a1b2c3d4
-    PYTHONPATH=src python tests/test_nats_topics.py discussion_send    --target disc-a1b2c3d4 --message "Hello"
-    PYTHONPATH=src python tests/test_nats_topics.py discussion_close   --target disc-a1b2c3d4
     PYTHONPATH=src python tests/test_nats_topics.py cowork_create
-    PYTHONPATH=src python tests/test_nats_topics.py cowork_join        --target task-e5f6a7b8
-    PYTHONPATH=src python tests/test_nats_topics.py cowork_send        --target task-e5f6a7b8 --message "Hello"
-    PYTHONPATH=src python tests/test_nats_topics.py cowork_close       --target task-e5f6a7b8
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_join    --target cowork-a1b2c3d4
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_send    --target cowork-a1b2c3d4 --message "Hello"
+    PYTHONPATH=src python tests/test_nats_topics.py cowork_close   --target cowork-a1b2c3d4
 
 Behaviour notes:
-  - discussion_create / cowork_create: after creation, auto-joins the group,
-    subscribes to its topic, and listens for messages until Ctrl+C, then
-    closes the group/task and deregisters the agent.
-  - discussion_join / cowork_join: joins an existing group/task by ID and
-    listens for messages until Ctrl+C.
-  - discussion_send / cowork_send: sends a single test message to the group/task.
-  - discussion_close / cowork_close: closes the group/task specified by --target.
+  - cowork_create: after creation, auto-joins the group, subscribes to its
+    topic, and listens for messages until Ctrl+C, then closes the cowork
+    and deregisters the agent.
+  - cowork_join: joins an existing cowork by ID and listens for messages
+    until Ctrl+C.
+  - cowork_send: sends a single test message to the cowork.
+  - cowork_close: closes the cowork specified by --target.
     If --target is omitted, creates one first then closes it.
   - register: registers the agent, listens on all assigned topics, sends
     heartbeats every 60 s, and deregisters cleanly on Ctrl+C.
@@ -95,10 +91,6 @@ TOPICS = {
     "heartbeat":        _TOPICS_CFG.get("agent_heartbeat",   "registry.agent.heartbeat"),
     "deregister":       _TOPICS_CFG.get("agent_deregister",  "registry.agent.deregister"),
     "discover":         _TOPICS_CFG.get("agent_discover",    "registry.agent.discover"),
-    "discussion_create": _TOPICS_CFG.get("discussion_create", "registry.discussion.create"),
-    "discussion_close":  _TOPICS_CFG.get("discussion_close",  "registry.discussion.close"),
-    "discussion_list":   _TOPICS_CFG.get("discussion_list",   "registry.discussion.list"),
-    "discussion_get":    _TOPICS_CFG.get("discussion_get",    "registry.discussion.get"),
     "cowork_create":    _TOPICS_CFG.get("cowork_create",     "registry.cowork.create"),
     "cowork_close":     _TOPICS_CFG.get("cowork_close",      "registry.cowork.close"),
     "cowork_list":      _TOPICS_CFG.get("cowork_list",       "registry.cowork.list"),
@@ -401,33 +393,33 @@ async def test_discover(nc: nats.aio.client.Client) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Discussion helpers
+# Cowork helpers
 # ---------------------------------------------------------------------------
 
-async def _join_discussion(nc: nats.aio.client.Client, discussion_id: str) -> None:
+async def _join_cowork_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
     """Publish a join message to the discussion topic (fire-and-forget)."""
-    disc_topic = f"a2a.discussion.{discussion_id}"
+    cowork_topic = f"a2a.cowork.{cowork_id}"
     await send_fire_and_forget(
-        nc, disc_topic,
-        source=TEST_AGENT_ID, action="join", resource_type="discussion",
-        payload={"action": "join", "agent_id": TEST_AGENT_ID, "message": "加入讨论"},
+        nc, cowork_topic,
+        source=TEST_AGENT_ID, action="join", resource_type="cowork",
+        payload={"action": "join", "agent_id": TEST_AGENT_ID, "message": "加入协作"},
     )
-    logger.info(f"[discussion] joined {disc_topic}")
+    logger.info(f"[cowork] joined {cowork_topic}")
 
 
-async def _close_discussion(nc: nats.aio.client.Client, discussion_id: str) -> None:
-    """Close a discussion group via Registry."""
+async def _close_cowork_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
+    """Close a cowork via Registry."""
     resp = await send_and_wait_reply(
-        nc, TOPICS["discussion_close"],
-        source=TEST_AGENT_ID, action="discussion_close", resource_type="collaboration",
-        payload={"discussion_id": discussion_id},
+        nc, TOPICS["cowork_close"],
+        source=TEST_AGENT_ID, action="cowork_close", resource_type="collaboration",
+        payload={"cowork_id": cowork_id},
     )
-    print_result(f"discussion_close → {TOPICS['discussion_close']} (id={discussion_id})", resp)
+    print_result(f"cowork_close → {TOPICS['cowork_close']} (id={cowork_id})", resp)
 
 
-async def _listen_discussion(nc: nats.aio.client.Client, discussion_id: str) -> None:
+async def _listen_cowork_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
     """Subscribe to discussion topic and block until Ctrl+C."""
-    disc_topic = f"a2a.discussion.{discussion_id}"
+    cowork_topic = f"a2a.cowork.{cowork_id}"
 
     async def handler(msg):
         try:
@@ -436,10 +428,10 @@ async def _listen_discussion(nc: nats.aio.client.Client, discussion_id: str) -> 
                 return
         except Exception:
             pass
-        print_received(disc_topic, msg.data)
+        print_received(cowork_topic, msg.data)
 
-    sub = await nc.subscribe(disc_topic, cb=handler)
-    logger.info(f"[discussion] listening on {disc_topic} — press Ctrl+C to exit")
+    sub = await nc.subscribe(cowork_topic, cb=handler)
+    logger.info(f"[cowork] listening on {cowork_topic} — press Ctrl+C to exit")
     try:
         while True:
             await asyncio.sleep(1)
@@ -450,20 +442,19 @@ async def _listen_discussion(nc: nats.aio.client.Client, discussion_id: str) -> 
 
 
 # ---------------------------------------------------------------------------
-# Discussion tests
+# Cowork tests (discussion mode)
 # ---------------------------------------------------------------------------
 
-async def test_discussion_create(
+async def test_cowork_create_discussion(
     nc: nats.aio.client.Client,
     is_standalone: bool = False,
-    topic_name: str | None = None,
+    name: str | None = None,
     description: str | None = None,
-    tags: list[str] | None = None,
 ) -> str | None:
-    """Create a discussion, auto-join, listen for messages.
+    """Create a cowork (discussion mode), auto-join, listen for messages.
 
-    Standalone: blocks until Ctrl+C, then closes the discussion.
-    Suite mode: returns discussion_id immediately (no blocking).
+    Standalone: blocks until Ctrl+C, then closes the cowork.
+    Suite mode: returns cowork_id immediately (no blocking).
     """
     broadcast_topic = "a2a.agent.broadcast.all"
     broadcast_msgs: list[bytes] = []
@@ -474,24 +465,24 @@ async def test_discussion_create(
     broadcast_sub = await nc.subscribe(broadcast_topic, cb=_on_broadcast)
 
     payload = {
-        "topic_name": topic_name or "Integration Test Discussion",
-        "description": description or "A discussion created during integration testing",
-        "tags": tags if tags is not None else ["test", "integration"],
+        "name": name or "Integration Test Discussion",
+        "description": description or "A cowork created during integration testing",
+        "mode": "discussion",
         "conversation": [
             {"role": "user",      "content": "我们需要讨论模型部署策略"},
-            {"role": "assistant", "content": "好的，我来发起一个讨论组"},
+            {"role": "assistant", "content": "好的，我来发起一个协作讨论"},
         ],
     }
 
-    if topic_name:
-        payload["conversation"][0]["content"] = f"我们需要讨论：{topic_name}"
+    if name:
+        payload["conversation"][0]["content"] = f"我们需要讨论：{name}"
 
     resp = await send_and_wait_reply(
-        nc, TOPICS["discussion_create"],
-        source=TEST_AGENT_ID, action="discussion_create", resource_type="collaboration",
+        nc, TOPICS["cowork_create"],
+        source=TEST_AGENT_ID, action="cowork_create", resource_type="cowork",
         payload=payload,
     )
-    print_result(f"discussion_create → {TOPICS['discussion_create']}", resp)
+    print_result(f"cowork_create → {TOPICS['cowork_create']}", resp)
 
     await asyncio.sleep(0.5)
     await broadcast_sub.unsubscribe()
@@ -507,76 +498,76 @@ async def test_discussion_create(
                 print(f"  Raw: {raw.decode('utf-8', errors='replace')}")
         print()
 
-    disc_id: str | None = None
+    cowork_id: str | None = None
     if resp:
         try:
             p = json.loads(resp).get("payload", {})
-            disc_id = p.get("discussion_id")
-            if disc_id:
-                logger.info(f"[discussion_create] id={disc_id}, topic={p.get('topic')}")
+            cowork_id = p.get("cowork_id")
+            if cowork_id:
+                logger.info(f"[cowork_create] id={cowork_id}, topic={p.get('topic')}")
         except Exception:
             pass
 
-    if not disc_id:
+    if not cowork_id:
         return None
 
     if is_standalone:
         # Auto-join then listen; close on exit
-        await _join_discussion(nc, disc_id)
+        await _join_cowork_discussion(nc, cowork_id)
         try:
-            await _listen_discussion(nc, disc_id)
+            await _listen_cowork_discussion(nc, cowork_id)
         finally:
-            await _close_discussion(nc, disc_id)
+            await _close_cowork_discussion(nc, cowork_id)
 
-    return disc_id
+    return cowork_id
 
 
-async def test_discussion_join(nc: nats.aio.client.Client, discussion_id: str) -> None:
+async def test_cowork_join_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
     """Join an existing discussion and listen for messages until Ctrl+C."""
-    await _join_discussion(nc, discussion_id)
-    await _listen_discussion(nc, discussion_id)
+    await _join_cowork_discussion(nc, cowork_id)
+    await _listen_cowork_discussion(nc, cowork_id)
 
 
-async def test_discussion_send(
+async def test_cowork_send_discussion(
     nc: nats.aio.client.Client,
-    discussion_id: str,
+    cowork_id: str,
     message: str = "这是一条来自集成测试的消息",
 ) -> None:
-    """Send a single test message to a discussion group."""
-    disc_topic = f"a2a.discussion.{discussion_id}"
+    """Send a single test message to a cowork."""
+    cowork_topic = f"a2a.cowork.{cowork_id}"
     await send_fire_and_forget(
-        nc, disc_topic,
-        source=TEST_AGENT_ID, action="message", resource_type="discussion",
+        nc, cowork_topic,
+        source=TEST_AGENT_ID, action="message", resource_type="cowork",
         payload={
             "action": "message",
             "agent_id": TEST_AGENT_ID,
             "message": message,
         },
     )
-    logger.info(f"[discussion_send] sent to {disc_topic}: {message!r}")
+    logger.info(f"[cowork_send] sent to {cowork_topic}: {message!r}")
 
 
-async def test_discussion_close(nc: nats.aio.client.Client, discussion_id: str) -> None:
-    """Close the specified discussion group."""
-    await _close_discussion(nc, discussion_id)
+async def test_cowork_close_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
+    """Close the specified cowork."""
+    await _close_cowork_discussion(nc, cowork_id)
 
 
-async def test_discussion_list(nc: nats.aio.client.Client) -> None:
+async def test_cowork_list(nc: nats.aio.client.Client) -> None:
     resp = await send_and_wait_reply(
-        nc, TOPICS["discussion_list"],
-        source=TEST_AGENT_ID, action="discussion_list", resource_type="collaboration",
+        nc, TOPICS["cowork_list"],
+        source=TEST_AGENT_ID, action="cowork_list", resource_type="collaboration",
         payload={},
     )
-    print_result(f"discussion_list → {TOPICS['discussion_list']}", resp)
+    print_result(f"cowork_list → {TOPICS['cowork_list']}", resp)
 
 
-async def test_discussion_get(nc: nats.aio.client.Client, discussion_id: str) -> None:
+async def test_cowork_get_discussion(nc: nats.aio.client.Client, cowork_id: str) -> None:
     resp = await send_and_wait_reply(
-        nc, TOPICS["discussion_get"],
-        source=TEST_AGENT_ID, action="discussion_get", resource_type="collaboration",
-        payload={"discussion_id": discussion_id},
+        nc, TOPICS["cowork_get"],
+        source=TEST_AGENT_ID, action="cowork_get", resource_type="collaboration",
+        payload={"cowork_id": cowork_id},
     )
-    print_result(f"discussion_get → {TOPICS['discussion_get']} (id={discussion_id})", resp)
+    print_result(f"cowork_get → {TOPICS['cowork_get']} (id={cowork_id})", resp)
 
 
 # ---------------------------------------------------------------------------
@@ -641,13 +632,11 @@ async def test_cowork_create(
     is_standalone: bool = False,
     task_name: str | None = None,
     description: str | None = None,
-    required_skills: list[str] | None = None,
-    priority: str | None = None,
 ) -> str | None:
-    """Create a cowork, auto-join, listen for messages.
+    """Create a cowork (task mode), auto-join, listen for messages.
 
     Standalone: blocks until Ctrl+C, then closes the cowork.
-    Suite mode: returns task_id immediately (no blocking).
+    Suite mode: returns cowork_id immediately (no blocking).
     """
     broadcast_topic = "a2a.agent.broadcast.all"
     broadcast_msgs: list[bytes] = []
@@ -658,10 +647,9 @@ async def test_cowork_create(
     broadcast_sub = await nc.subscribe(broadcast_topic, cb=_on_broadcast)
 
     payload = {
-        "task_name": task_name or "Integration Test Cowork",
+        "name": task_name or "Integration Test Cowork",
         "description": description or "A collaborative task created during integration testing",
-        "required_skills": required_skills if required_skills is not None else ["vm", "network"],
-        "priority": priority or "normal",
+        "mode": "task",
         "conversation": [
             {"role": "user",      "content": "需要协作完成全栈部署任务"},
             {"role": "assistant", "content": "好的，我来创建一个协作任务"},
@@ -673,7 +661,7 @@ async def test_cowork_create(
 
     resp = await send_and_wait_reply(
         nc, TOPICS["cowork_create"],
-        source=TEST_AGENT_ID, action="cowork_create", resource_type="collaboration",
+        source=TEST_AGENT_ID, action="cowork_create", resource_type="cowork",
         payload=payload,
     )
     print_result(f"cowork_create → {TOPICS['cowork_create']}", resp)
@@ -784,12 +772,12 @@ async def run_all(nc: nats.aio.client.Client) -> None:
     await test_discover(nc)
 
     # 3. Discussion lifecycle
-    disc_id = await test_discussion_create(nc, is_standalone=False)
-    await test_discussion_list(nc)
-    if disc_id:
-        await test_discussion_get(nc, disc_id)
-        await test_discussion_send(nc, disc_id, "全套测试消息 — 讨论组")
-        await test_discussion_close(nc, disc_id)
+    cowork_id = await test_cowork_create_discussion(nc, is_standalone=False)
+    await test_cowork_list(nc)
+    if cowork_id:
+        await test_cowork_get_discussion(nc, cowork_id)
+        await test_cowork_send_discussion(nc, cowork_id, "全套测试消息 — 讨论组")
+        await test_cowork_close_discussion(nc, cowork_id)
 
     # 4. Cowork lifecycle
     task_id = await test_cowork_create(nc, is_standalone=False)
@@ -827,6 +815,19 @@ async def run_single(
     target = args.target
     message = args.message
 
+    # Auto-detect mode if not explicitly passed
+    mode = getattr(args, "mode", None)
+    if mode is None:
+        if args.task_name or args.skills or args.priority != "normal":
+            mode = "task"
+        else:
+            mode = "discussion"
+
+    # Map old discussion subcommands to cowork subcommands with discussion mode
+    if test_name.startswith("discussion_"):
+        mode = "discussion"
+        test_name = test_name.replace("discussion_", "cowork_")
+
     # ── register ──────────────────────────────────────────────────────────
     if test_name == "register":
         await test_register(nc, is_standalone=True)
@@ -839,123 +840,28 @@ async def run_single(
     elif test_name == "deregister":
         await _do_deregister(nc)
 
-    # ── discussion_create ─────────────────────────────────────────────────
-    elif test_name == "discussion_create":
-        topic_name = args.topic_name or message
-        description = args.description
-        tags = [t.strip() for t in args.tags.split(",")] if args.tags else None
-        await test_register(nc, is_standalone=False)
-        try:
-            await test_discussion_create(
-                nc,
-                is_standalone=True,
-                topic_name=topic_name,
-                description=description,
-                tags=tags,
-            )
-        finally:
-            await _do_deregister(nc)
-            heartbeat_task = getattr(test_register, "_heartbeat_task", None)
-            if heartbeat_task and not heartbeat_task.done():
-                heartbeat_task.cancel()
-                try:
-                    await heartbeat_task
-                except asyncio.CancelledError:
-                    pass
-
-    # ── discussion_join ───────────────────────────────────────────────────
-    elif test_name == "discussion_join":
-        if not target:
-            print("❌  --target <discussion_id> is required for discussion_join")
-            sys.exit(1)
-        await test_discussion_join(nc, target)
-
-    # ── discussion_send ───────────────────────────────────────────────────
-    elif test_name == "discussion_send":
-        if not target:
-            print("❌  --target <discussion_id> is required for discussion_send")
-            sys.exit(1)
-        await test_discussion_send(nc, target, message or "这是一条来自集成测试的消息")
-
-    # ── discussion_close ──────────────────────────────────────────────────
-    elif test_name == "discussion_close":
-        if target:
-            await test_discussion_close(nc, target)
-        else:
-            # No target: create one then close it
-            topic_name = args.topic_name or message
-            description = args.description
-            tags = [t.strip() for t in args.tags.split(",")] if args.tags else None
-            await test_register(nc, is_standalone=False)
-            try:
-                disc_id = await test_discussion_create(
-                    nc,
-                    is_standalone=False,
-                    topic_name=topic_name,
-                    description=description,
-                    tags=tags,
-                )
-                if disc_id:
-                    await test_discussion_close(nc, disc_id)
-            finally:
-                await _do_deregister(nc)
-                heartbeat_task = getattr(test_register, "_heartbeat_task", None)
-                if heartbeat_task and not heartbeat_task.done():
-                    heartbeat_task.cancel()
-                    try:
-                        await heartbeat_task
-                    except asyncio.CancelledError:
-                        pass
-
-    # ── discussion_list ───────────────────────────────────────────────────
-    elif test_name == "discussion_list":
-        await test_discussion_list(nc)
-
-    # ── discussion_get ────────────────────────────────────────────────────
-    elif test_name == "discussion_get":
-        if target:
-            await test_discussion_get(nc, target)
-        else:
-            topic_name = args.topic_name or message
-            description = args.description
-            tags = [t.strip() for t in args.tags.split(",")] if args.tags else None
-            await test_register(nc, is_standalone=False)
-            try:
-                disc_id = await test_discussion_create(
-                    nc,
-                    is_standalone=False,
-                    topic_name=topic_name,
-                    description=description,
-                    tags=tags,
-                )
-                if disc_id:
-                    await test_discussion_get(nc, disc_id)
-            finally:
-                await _do_deregister(nc)
-                heartbeat_task = getattr(test_register, "_heartbeat_task", None)
-                if heartbeat_task and not heartbeat_task.done():
-                    heartbeat_task.cancel()
-                    try:
-                        await heartbeat_task
-                    except asyncio.CancelledError:
-                        pass
-
-    # ── cowork_create ─────────────────────────────────────────────────────
+    # ── cowork_create ─────────────────────────────────────────────────
     elif test_name == "cowork_create":
-        task_name = args.task_name or args.topic_name or message
+        name = getattr(args, "name", None) or getattr(args, "topic_name", None) or getattr(args, "task_name", None) or message
         description = args.description
-        required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
-        priority = args.priority
         await test_register(nc, is_standalone=False)
         try:
-            await test_cowork_create(
-                nc,
-                is_standalone=True,
-                task_name=task_name,
-                description=description,
-                required_skills=required_skills,
-                priority=priority,
-            )
+            if mode == "discussion":
+                await test_cowork_create_discussion(
+                    nc,
+                    is_standalone=True,
+                    name=name,
+                    description=description,
+                )
+            else:
+                required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
+                priority = args.priority
+                await test_cowork_create(
+                    nc,
+                    is_standalone=True,
+                    task_name=name,
+                    description=description,
+                )
         finally:
             await _do_deregister(nc)
             heartbeat_task = getattr(test_register, "_heartbeat_task", None)
@@ -966,41 +872,58 @@ async def run_single(
                 except asyncio.CancelledError:
                     pass
 
-    # ── cowork_join ───────────────────────────────────────────────────────
+    # ── cowork_join ───────────────────────────────────────────────────
     elif test_name == "cowork_join":
         if not target:
-            print("❌  --target <task_id> is required for cowork_join")
+            print("❌  --target <cowork_id/task_id> is required for cowork_join")
             sys.exit(1)
-        await test_cowork_join(nc, target)
+        if mode == "discussion":
+            await test_cowork_join_discussion(nc, target)
+        else:
+            await test_cowork_join(nc, target)
 
-    # ── cowork_send ───────────────────────────────────────────────────────
+    # ── cowork_send ───────────────────────────────────────────────────
     elif test_name == "cowork_send":
         if not target:
-            print("❌  --target <task_id> is required for cowork_send")
+            print("❌  --target <cowork_id/task_id> is required for cowork_send")
             sys.exit(1)
-        await test_cowork_send(nc, target, message or "这是一条来自集成测试的协作消息")
+        if mode == "discussion":
+            await test_cowork_send_discussion(nc, target, message or "这是一条来自集成测试的消息")
+        else:
+            await test_cowork_send(nc, target, message or "这是一条来自集成测试的协作消息")
 
-    # ── cowork_close ──────────────────────────────────────────────────────
+    # ── cowork_close ──────────────────────────────────────────────────
     elif test_name == "cowork_close":
         if target:
-            await test_cowork_close(nc, target)
+            if mode == "discussion":
+                await test_cowork_close_discussion(nc, target)
+            else:
+                await test_cowork_close(nc, target)
         else:
-            task_name = args.task_name or args.topic_name or message
+            name = getattr(args, "name", None) or getattr(args, "topic_name", None) or getattr(args, "task_name", None) or message
             description = args.description
-            required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
-            priority = args.priority
             await test_register(nc, is_standalone=False)
             try:
-                task_id = await test_cowork_create(
-                    nc,
-                    is_standalone=False,
-                    task_name=task_name,
-                    description=description,
-                    required_skills=required_skills,
-                    priority=priority,
-                )
-                if task_id:
-                    await test_cowork_close(nc, task_id)
+                if mode == "discussion":
+                    cowork_id = await test_cowork_create_discussion(
+                        nc,
+                        is_standalone=False,
+                        name=name,
+                        description=description,
+                    )
+                    if cowork_id:
+                        await test_cowork_close_discussion(nc, cowork_id)
+                else:
+                    required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
+                    priority = args.priority
+                    cowork_id = await test_cowork_create(
+                        nc,
+                        is_standalone=False,
+                        task_name=name,
+                        description=description,
+                    )
+                    if cowork_id:
+                        await test_cowork_close(nc, cowork_id)
             finally:
                 await _do_deregister(nc)
                 heartbeat_task = getattr(test_register, "_heartbeat_task", None)
@@ -1011,31 +934,42 @@ async def run_single(
                     except asyncio.CancelledError:
                         pass
 
-    # ── cowork_list ───────────────────────────────────────────────────────
+    # ── cowork_list ───────────────────────────────────────────────────
     elif test_name == "cowork_list":
         await test_cowork_list(nc)
 
-    # ── cowork_get ────────────────────────────────────────────────────────
+    # ── cowork_get ────────────────────────────────────────────────────
     elif test_name == "cowork_get":
         if target:
-            await test_cowork_get(nc, target)
+            if mode == "discussion":
+                await test_cowork_get_discussion(nc, target)
+            else:
+                await test_cowork_get(nc, target)
         else:
-            task_name = args.task_name or args.topic_name or message
+            name = getattr(args, "name", None) or getattr(args, "topic_name", None) or getattr(args, "task_name", None) or message
             description = args.description
-            required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
-            priority = args.priority
             await test_register(nc, is_standalone=False)
             try:
-                task_id = await test_cowork_create(
-                    nc,
-                    is_standalone=False,
-                    task_name=task_name,
-                    description=description,
-                    required_skills=required_skills,
-                    priority=priority,
-                )
-                if task_id:
-                    await test_cowork_get(nc, task_id)
+                if mode == "discussion":
+                    cowork_id = await test_cowork_create_discussion(
+                        nc,
+                        is_standalone=False,
+                        name=name,
+                        description=description,
+                    )
+                    if cowork_id:
+                        await test_cowork_get_discussion(nc, cowork_id)
+                else:
+                    required_skills = [s.strip() for s in args.skills.split(",")] if args.skills else None
+                    priority = args.priority
+                    cowork_id = await test_cowork_create(
+                        nc,
+                        is_standalone=False,
+                        task_name=name,
+                        description=description,
+                    )
+                    if cowork_id:
+                        await test_cowork_get(nc, cowork_id)
             finally:
                 await _do_deregister(nc)
                 heartbeat_task = getattr(test_register, "_heartbeat_task", None)
@@ -1049,8 +983,6 @@ async def run_single(
     else:
         available = [
             "register", "discover", "deregister",
-            "discussion_create", "discussion_join", "discussion_send",
-            "discussion_close", "discussion_list", "discussion_get",
             "cowork_create", "cowork_join", "cowork_send",
             "cowork_close", "cowork_list", "cowork_get",
         ]
@@ -1071,14 +1003,10 @@ def parse_args() -> argparse.Namespace:
 Examples:
   python tests/test_nats_topics.py                                   # full suite
   python tests/test_nats_topics.py register                          # register & listen
-  python tests/test_nats_topics.py discussion_create                 # create, join, listen
-  python tests/test_nats_topics.py discussion_join  --target disc-xx # join existing
-  python tests/test_nats_topics.py discussion_send  --target disc-xx --message "Hi"
-  python tests/test_nats_topics.py discussion_close --target disc-xx # close specific
   python tests/test_nats_topics.py cowork_create                     # create, join, listen
-  python tests/test_nats_topics.py cowork_join      --target task-xx # join existing
-  python tests/test_nats_topics.py cowork_send      --target task-xx --message "Hi"
-  python tests/test_nats_topics.py cowork_close     --target task-xx # close specific
+  python tests/test_nats_topics.py cowork_join  --target cowork-xx   # join existing
+  python tests/test_nats_topics.py cowork_send  --target cowork-xx --message "Hi"
+  python tests/test_nats_topics.py cowork_close --target cowork-xx   # close specific
 """,
     )
     parser.add_argument(
@@ -1092,27 +1020,36 @@ Examples:
     )
     parser.add_argument(
         "--target",
-        help="discussion_id or task_id for join/send/close/get operations.",
+        help="cowork_id or task_id for join/send/close/get operations.",
     )
     parser.add_argument(
         "--message",
-        help="Message text for discussion_send / cowork_send, or fallback topic/task name.",
+        help="Message text for cowork_send or fallback topic/task name.",
+    )
+    parser.add_argument(
+        "--name",
+        help="Collaboration session or discussion name.",
     )
     parser.add_argument(
         "--topic-name",
-        help="Topic name for discussion_create or task name for cowork_create.",
+        help="Topic name for discussion.",
     )
     parser.add_argument(
         "--task-name",
-        help="Task name for cowork_create.",
+        help="Task name for cowork.",
     )
     parser.add_argument(
         "--description",
-        help="Description for discussion_create / cowork_create.",
+        help="Description for cowork_create.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["discussion", "task"],
+        help="Collaboration mode for cowork_create (default: discussion, auto-inferred if task options are present).",
     )
     parser.add_argument(
         "--tags",
-        help="Comma-separated tags for discussion_create (e.g. 'tag1,tag2').",
+        help="Comma-separated tags for cowork_create (e.g. 'tag1,tag2').",
     )
     parser.add_argument(
         "--skills",

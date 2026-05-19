@@ -20,8 +20,7 @@ from agent_registry.models.messages import (
     AgentRegisterResponse,
     CoworkCreatePayload,
     CoworkCreateResponse,
-    DiscussionCreatePayload,
-    DiscussionCreateResponse,
+    CoworkGetResponse,
     HeartbeatMessage,
     TopicAssignment,
 )
@@ -29,7 +28,6 @@ from agent_registry.models.records import (
     AgentPermissions,
     AgentRecord,
     CoworkRecord,
-    DiscussionRecord,
     GroupingCriteria,
     GroupRecord,
 )
@@ -55,15 +53,13 @@ __all__ = [
     "AgentRegisterResponse",
     "CoworkCreatePayload",
     "CoworkCreateResponse",
-    "DiscussionCreatePayload",
-    "DiscussionCreateResponse",
+    "CoworkGetResponse",
     "HeartbeatMessage",
     "TopicAssignment",
     # records.py
     "AgentPermissions",
     "AgentRecord",
     "CoworkRecord",
-    "DiscussionRecord",
     "GroupingCriteria",
     "GroupRecord",
 ]

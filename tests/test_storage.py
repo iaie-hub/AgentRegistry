@@ -15,7 +15,6 @@ from agent_registry.models.messages import TopicAssignment
 from agent_registry.models.records import (
     AgentRecord,
     CoworkRecord,
-    DiscussionRecord,
     GroupRecord,
     GroupingCriteria,
 )
@@ -329,70 +328,6 @@ class TestGroupMembership:
 
 
 # ---------------------------------------------------------------------------
-# Discussion CRUD Tests
-# ---------------------------------------------------------------------------
-
-
-class TestDiscussionCRUD:
-    async def test_put_and_get_discussion(self, storage: InMemoryStorage):
-        record = DiscussionRecord(
-            discussion_id="disc-1",
-            topic="a2a.discussion.disc-1",
-            creator_id="agent-1",
-            topic_name="Test Discussion",
-            description="A test discussion",
-            tags=["test"],
-        )
-        await storage.put_discussion("disc-1", record)
-        result = await storage.get_discussion("disc-1")
-        assert result is not None
-        assert result.discussion_id == "disc-1"
-        assert result.topic_name == "Test Discussion"
-
-    async def test_get_nonexistent_discussion_returns_none(
-        self, storage: InMemoryStorage
-    ):
-        result = await storage.get_discussion("nonexistent")
-        assert result is None
-
-    async def test_remove_discussion(self, storage: InMemoryStorage):
-        record = DiscussionRecord(
-            discussion_id="disc-1",
-            topic="a2a.discussion.disc-1",
-            creator_id="agent-1",
-            topic_name="Test",
-            description="Test",
-        )
-        await storage.put_discussion("disc-1", record)
-        removed = await storage.remove_discussion("disc-1")
-        assert removed is not None
-        assert await storage.get_discussion("disc-1") is None
-
-    async def test_remove_nonexistent_discussion_returns_none(
-        self, storage: InMemoryStorage
-    ):
-        result = await storage.remove_discussion("nonexistent")
-        assert result is None
-
-    async def test_list_discussions(self, storage: InMemoryStorage):
-        for i in range(3):
-            record = DiscussionRecord(
-                discussion_id=f"disc-{i}",
-                topic=f"a2a.discussion.disc-{i}",
-                creator_id="agent-1",
-                topic_name=f"Discussion {i}",
-                description=f"Description {i}",
-            )
-            await storage.put_discussion(f"disc-{i}", record)
-        result = await storage.list_discussions()
-        assert len(result) == 3
-
-    async def test_list_discussions_empty(self, storage: InMemoryStorage):
-        result = await storage.list_discussions()
-        assert result == []
-
-
-# ---------------------------------------------------------------------------
 # Cowork CRUD Tests
 # ---------------------------------------------------------------------------
 
@@ -400,35 +335,39 @@ class TestDiscussionCRUD:
 class TestCoworkCRUD:
     async def test_put_and_get_cowork(self, storage: InMemoryStorage):
         record = CoworkRecord(
-            task_id="task-1",
-            topic="a2a.cowork.task-1",
+            cowork_id="cowork-00000001",
+            topic="a2a.cowork.cowork-00000001",
+            mode="discussion",
             creator_id="agent-1",
-            task_name="Test Task",
-            description="A test cowork",
-            required_skills=["vm", "network"],
+            name="Test Discussion",
+            description="A test discussion",
         )
-        await storage.put_cowork("task-1", record)
-        result = await storage.get_cowork("task-1")
+        await storage.put_cowork("cowork-00000001", record)
+        result = await storage.get_cowork("cowork-00000001")
         assert result is not None
-        assert result.task_id == "task-1"
-        assert result.required_skills == ["vm", "network"]
+        assert result.cowork_id == "cowork-00000001"
+        assert result.name == "Test Discussion"
+        assert result.mode == "discussion"
 
-    async def test_get_nonexistent_cowork_returns_none(self, storage: InMemoryStorage):
+    async def test_get_nonexistent_cowork_returns_none(
+        self, storage: InMemoryStorage
+    ):
         result = await storage.get_cowork("nonexistent")
         assert result is None
 
     async def test_remove_cowork(self, storage: InMemoryStorage):
         record = CoworkRecord(
-            task_id="task-1",
-            topic="a2a.cowork.task-1",
+            cowork_id="cowork-00000001",
+            topic="a2a.cowork.cowork-00000001",
+            mode="task",
             creator_id="agent-1",
-            task_name="Test",
+            name="Test",
             description="Test",
         )
-        await storage.put_cowork("task-1", record)
-        removed = await storage.remove_cowork("task-1")
+        await storage.put_cowork("cowork-00000001", record)
+        removed = await storage.remove_cowork("cowork-00000001")
         assert removed is not None
-        assert await storage.get_cowork("task-1") is None
+        assert await storage.get_cowork("cowork-00000001") is None
 
     async def test_remove_nonexistent_cowork_returns_none(
         self, storage: InMemoryStorage
@@ -439,19 +378,54 @@ class TestCoworkCRUD:
     async def test_list_coworks(self, storage: InMemoryStorage):
         for i in range(3):
             record = CoworkRecord(
-                task_id=f"task-{i}",
-                topic=f"a2a.cowork.task-{i}",
+                cowork_id=f"cowork-{i:08d}",
+                topic=f"a2a.cowork.cowork-{i:08d}",
+                mode="discussion",
                 creator_id="agent-1",
-                task_name=f"Task {i}",
+                name=f"Cowork {i}",
                 description=f"Description {i}",
             )
-            await storage.put_cowork(f"task-{i}", record)
+            await storage.put_cowork(f"cowork-{i:08d}", record)
         result = await storage.list_coworks()
         assert len(result) == 3
 
     async def test_list_coworks_empty(self, storage: InMemoryStorage):
         result = await storage.list_coworks()
         assert result == []
+
+    async def test_add_cowork_participant(self, storage: InMemoryStorage):
+        record = CoworkRecord(
+            cowork_id="cowork-00000001",
+            topic="a2a.cowork.cowork-00000001",
+            mode="discussion",
+            creator_id="agent-1",
+            name="Test",
+            description="Test",
+        )
+        await storage.put_cowork("cowork-00000001", record)
+        added = await storage.add_cowork_participant("cowork-00000001", "agent-2")
+        assert added is True
+        stored = await storage.get_cowork("cowork-00000001")
+        assert len(stored.participants) == 1
+        assert stored.participants[0].agent_id == "agent-2"
+
+    async def test_add_duplicate_participant_returns_false(self, storage: InMemoryStorage):
+        record = CoworkRecord(
+            cowork_id="cowork-00000001",
+            topic="a2a.cowork.cowork-00000001",
+            mode="discussion",
+            creator_id="agent-1",
+            name="Test",
+            description="Test",
+        )
+        await storage.put_cowork("cowork-00000001", record)
+        await storage.add_cowork_participant("cowork-00000001", "agent-2")
+        added = await storage.add_cowork_participant("cowork-00000001", "agent-2")
+        assert added is False
+
+    async def test_add_participant_nonexistent_cowork_returns_false(self, storage: InMemoryStorage):
+        added = await storage.add_cowork_participant("nonexistent", "agent-2")
+        assert added is False
 
 
 # ---------------------------------------------------------------------------
