@@ -185,9 +185,16 @@ To test a specific topic only (uses a dynamic agent ID by default):
 python tests/test_nats_topics.py register
 ```
 
-To use a specific agent ID:
+To use a specific agent ID or specify custom content (for discussion/cowork creation):
 ```bash
+# Use custom agent ID
 python tests/test_nats_topics.py --id my-agent-001
+
+# Create a custom discussion
+PYTHONPATH=src python tests/test_nats_topics.py discussion_create --topic-name "AI Design" --description "Discuss agent protocols" --tags "design,agent"
+
+# Create a custom cowork task
+PYTHONPATH=src python tests/test_nats_topics.py cowork_create --task-name "VM Setup" --description "Provision resources" --skills "vm,network" --priority "high"
 ```
 
 Available parameters for testing specific topics:

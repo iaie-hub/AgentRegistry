@@ -188,7 +188,7 @@ PYTHONPATH=src python tests/test_nats_topics.py
 
 ```bash
 # 指定 Agent ID（可选，默认自动生成）
-PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [--target <id>] [--message "..."]
+PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [--target <id>] [--message "..."] [--topic-name "..."] [--task-name "..."] [--description "..."] [--tags "..."] [--skills "..."] [--priority "..."]
 ```
 
 **Agent 管理**
@@ -230,6 +230,9 @@ PYTHONPATH=src python tests/test_nats_topics.py register --id my-agent-001
 # 创建讨论组，自动加入侦听（Ctrl+C 自动关闭）
 PYTHONPATH=src python tests/test_nats_topics.py discussion_create
 
+# 创建自定义内容的讨论组
+PYTHONPATH=src python tests/test_nats_topics.py discussion_create --topic-name "大模型部署" --description "讨论大模型私有化部署方案" --tags "llm,deploy"
+
 # 在另一个终端加入同一讨论组
 PYTHONPATH=src python tests/test_nats_topics.py discussion_join --target disc-a1b2c3d4
 
@@ -241,6 +244,9 @@ PYTHONPATH=src python tests/test_nats_topics.py discussion_close --target disc-a
 
 # 创建协作任务，自动加入侦听（Ctrl+C 自动关闭）
 PYTHONPATH=src python tests/test_nats_topics.py cowork_create
+
+# 创建自定义内容的协作任务
+PYTHONPATH=src python tests/test_nats_topics.py cowork_create --task-name "GPU 节点扩容" --description "需要协作扩容两个GPU节点并部署基础环境" --skills "vm,gpu,network" --priority "high"
 
 # 加入已有协作任务
 PYTHONPATH=src python tests/test_nats_topics.py cowork_join --target task-e5f6a7b8
