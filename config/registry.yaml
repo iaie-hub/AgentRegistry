@@ -1,0 +1,54 @@
+# Agent Registry Configuration
+# See doc/guide/config.md for full reference
+
+registry:
+  id: registry-01
+  heartbeat:
+    ttl: 150000             # Agent heartbeat TTL (ms) — must be > agent send interval (60s) with margin; 150s = 2.5x
+    check_interval: 10000   # Health check interval (ms)
+    cleanup_delay: 1800000  # Offline agent cleanup delay (ms)
+
+  # MQ subject names (all configurable)
+  topics:
+    agent_register: registry.agent.register
+    agent_heartbeat: registry.agent.heartbeat
+    agent_deregister: registry.agent.deregister
+    agent_discover: registry.agent.discover
+    agent_event_online: registry.agent.event.online
+    agent_event_offline: registry.agent.event.offline
+    discussion_create: registry.discussion.create
+    discussion_close: registry.discussion.close
+    discussion_list: registry.discussion.list
+    discussion_get: registry.discussion.get
+    cowork_create: registry.cowork.create
+    cowork_close: registry.cowork.close
+    cowork_list: registry.cowork.list
+    cowork_get: registry.cowork.get
+
+  api:
+    enabled: true
+    host: 0.0.0.0
+    port: 8000
+    prefix: /api/v1
+    cors_origins:
+      - "*"
+
+  egress:
+    enabled: true
+    max_retries: 3
+    retry_backoff: [1, 2, 4]
+    request_timeout: 10
+
+mq:
+  type: nats
+  url: nats://127.0.0.1:4222
+  credentials:
+    token: "aiemas-a2a-XXNJz6gqFRX4Y9kqytISjczt7U1esMUcN9p+qUDZoZQ="
+  stream:
+    name: AGENT_REGISTRY
+    subjects:
+      - "registry.>"
+      - "a2a.>"
+    retention: limits
+    max_age: 86400  # 24h in seconds
+    durable_name: registry-consumer  # Durable consumer name for incremental consumption
