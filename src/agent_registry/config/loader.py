@@ -77,6 +77,21 @@ def load_config(path: str) -> AppConfig:
     # Substitute environment variables in all string values
     substituted_data = _substitute_env_vars(raw_data)
 
+    # Override NATS URL and Token using AGENT_REGISTRY_NATS_URL and AGENT_REGISTRY_NATS_TOKEN if set in the environment
+    env_url = os.environ.get("AGENT_REGISTRY_NATS_URL")
+    if env_url:
+        if "mq" not in substituted_data or not isinstance(substituted_data["mq"], dict):
+            substituted_data["mq"] = {}
+        substituted_data["mq"]["url"] = env_url
+
+    env_token = os.environ.get("AGENT_REGISTRY_NATS_TOKEN")
+    if env_token:
+        if "mq" not in substituted_data or not isinstance(substituted_data["mq"], dict):
+            substituted_data["mq"] = {}
+        if "credentials" not in substituted_data["mq"] or not isinstance(substituted_data["mq"]["credentials"], dict):
+            substituted_data["mq"]["credentials"] = {}
+        substituted_data["mq"]["credentials"]["token"] = env_token
+
     try:
         return AppConfig(**substituted_data)
     except ValidationError as e:

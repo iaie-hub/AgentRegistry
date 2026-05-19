@@ -61,9 +61,9 @@ async def main():
     # Load NATS details from configuration
     config = load_test_config()
     mq_cfg = config.get("mq", {})
-    nats_url = mq_cfg.get("url", "nats://127.0.0.1:4222")
+    nats_url = os.environ.get("AGENT_REGISTRY_NATS_URL") or mq_cfg.get("url") or "nats://127.0.0.1:4222"
     creds = mq_cfg.get("credentials", {})
-    nats_token = creds.get("token")
+    nats_token = os.environ.get("AGENT_REGISTRY_NATS_TOKEN") or creds.get("token")
     nats_user = creds.get("user")
     nats_pass = creds.get("password")
 

@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -73,9 +74,9 @@ logging.basicConfig(
 _CONFIG = load_test_config()
 
 _MQ = _CONFIG.get("mq", {})
-NATS_URL = _MQ.get("url", "nats://127.0.0.1:4222")
+NATS_URL = os.environ.get("AGENT_REGISTRY_NATS_URL") or _MQ.get("url") or "nats://127.0.0.1:4222"
 _CREDS = _MQ.get("credentials", {})
-NATS_TOKEN = _CREDS.get("token")
+NATS_TOKEN = os.environ.get("AGENT_REGISTRY_NATS_TOKEN") or _CREDS.get("token")
 NATS_USER = _CREDS.get("user")
 NATS_PASS = _CREDS.get("password")
 

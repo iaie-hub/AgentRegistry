@@ -81,6 +81,32 @@ mq:
         finally:
             del os.environ["TEST_NATS_TOKEN"]
 
+    def test_env_var_override_nats_url_and_token(self):
+        """AGENT_REGISTRY_NATS_URL and AGENT_REGISTRY_NATS_TOKEN override config values."""
+        yaml_base = """\
+registry:
+  id: registry-01
+mq:
+  type: nats
+  url: nats://localhost:4222
+  credentials:
+    token: config-token
+"""
+        os.environ["AGENT_REGISTRY_NATS_URL"] = "nats://env-host:9999"
+        os.environ["AGENT_REGISTRY_NATS_TOKEN"] = "env-secret-token"
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+                f.write(yaml_base)
+                f.flush()
+                config = load_config(f.name)
+
+            assert config.mq.url == "nats://env-host:9999"
+            assert config.mq.credentials.token == "env-secret-token"
+            os.unlink(f.name)
+        finally:
+            del os.environ["AGENT_REGISTRY_NATS_URL"]
+            del os.environ["AGENT_REGISTRY_NATS_TOKEN"]
+
     def test_env_var_missing_replaced_with_empty(self):
         """Missing env vars are replaced with empty string."""
         yaml_with_env = """\
