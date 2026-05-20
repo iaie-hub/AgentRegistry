@@ -75,8 +75,12 @@ class InMemoryStorage:
             results: list[AgentRecord] = []
             for record in self._agents.values():
                 # Status filter
-                if status is not None and record.card.status != status:
-                    continue
+                if status is not None:
+                    if status == "online":
+                        if record.card.status not in ("online", "idle", "busy"):
+                            continue
+                    elif record.card.status != status:
+                        continue
 
                 # MAC filter
                 if mac is not None and record.card.mac != mac:

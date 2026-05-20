@@ -151,9 +151,11 @@ class TestAgentFiltering:
         await storage.put_agent("a1", _make_agent_record("a1", status="online"))
         await storage.put_agent("a2", _make_agent_record("a2", status="busy"))
         await storage.put_agent("a3", _make_agent_record("a3", status="online"))
+        await storage.put_agent("a4", _make_agent_record("a4", status="idle"))
+        await storage.put_agent("a5", _make_agent_record("a5", status="offline"))
         result = await storage.filter_agents(status="online")
-        assert len(result) == 2
-        assert all(r.card.status == "online" for r in result)
+        assert len(result) == 4
+        assert {r.card.agent_id for r in result} == {"a1", "a2", "a3", "a4"}
 
     async def test_filter_by_mac(self, storage: InMemoryStorage):
         await storage.put_agent(
@@ -206,8 +208,8 @@ class TestAgentFiltering:
         )
         # Filter: online AND has vm skill
         result = await storage.filter_agents(skills=["vm"], status="online")
-        assert len(result) == 1
-        assert result[0].card.agent_id == "a1"
+        assert len(result) == 2
+        assert {r.card.agent_id for r in result} == {"a1", "a2"}
 
     async def test_filter_no_match(self, storage: InMemoryStorage):
         await storage.put_agent("a1", _make_agent_record("a1", status="online"))

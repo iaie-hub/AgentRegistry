@@ -220,9 +220,9 @@ class RegistryService:
         Validates the AgentCard, checks for agent_id conflicts, stores the
         record, and broadcasts an online event for new registrations.
 
-        If the requested agent_id is already occupied, returns a failure with
-        error code "AGENT_ID_CONFLICT". The caller is responsible for generating
-        a unique agent_id (e.g. by appending a UUID suffix) and retrying.
+        If the requested agent_id is already occupied by an agent with a different MAC address,
+        returns a failure with error code "AGENT_ID_CONFLICT".
+        If it matches the MAC address of an existing agent, performs an idempotent re-registration.
         """
         # Validate AgentCard from payload
         try:
@@ -234,19 +234,34 @@ class RegistryService:
             )
 
         # ------------------------------------------------------------------
-        # Conflict detection: reject if agent_id is already occupied.
+        # Conflict detection: reject if agent_id is occupied by another MAC.
         # ------------------------------------------------------------------
         existing = await self._storage.get_agent(card.agent_id)
         if existing:
-            logger.info(
-                "agent_id '%s' already occupied — rejecting registration (source='%s')",
-                card.agent_id,
-                envelope.source,
-            )
-            return AgentRegisterResponse(
-                success=False,
-                error="AGENT_ID_CONFLICT",
-            )
+            if existing.card.mac == card.mac:
+                # Same agent (same MAC), allow re-registration
+                all_tags: list[str] = []
+                for skill in card.skills:
+                    all_tags.extend(skill.tags)
+                group_id = self._topic_allocator.compute_group_id(all_tags, card.mac)
+                logger.debug(
+                    "Agent '%s' matching MAC '%s' re-registering",
+                    card.agent_id,
+                    card.mac,
+                )
+                return await self._handle_reregistration(existing, card, all_tags, group_id)
+            else:
+                logger.info(
+                    "agent_id '%s' already occupied by MAC '%s' (new registration MAC='%s') — rejecting registration (source='%s')",
+                    card.agent_id,
+                    existing.card.mac,
+                    card.mac,
+                    envelope.source,
+                )
+                return AgentRegisterResponse(
+                    success=False,
+                    error="AGENT_ID_CONFLICT",
+                )
 
         # Extract all skill tags for grouping
         all_tags: list[str] = []
