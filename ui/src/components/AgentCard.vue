@@ -13,7 +13,7 @@ const router = useRouter()
 
 const hasRestrictedPermissions = computed(() => {
   const perms = props.agent.permissions
-  return !perms.allow_create_discussion || !perms.allow_create_cowork
+  return !perms.allow_create_cowork
 })
 
 const allTags = computed(() => {

@@ -18,7 +18,7 @@ Collaboration:
 - GET  /coworks/{cowork_id}    → get a single cowork with participants
 """
 
-from typing import Literal, Optional
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -211,21 +211,17 @@ class CreateCoworkRequest(BaseModel):
     agent_id: str
     name: str
     description: str = ""
-    mode: Literal["discussion", "task"] = "discussion"
     conversation: list[str] = []
 
 
 @router.get("/coworks")
 async def list_coworks(
     request: Request,
-    mode: Optional[str] = Query(None, description="Filter by mode: discussion or task"),
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
 ):
     """List all active cowork sessions with participants, with pagination."""
     coworks = await request.app.state.storage.list_coworks()
-    if mode:
-        coworks = [c for c in coworks if c.mode == mode]
     total = len(coworks)
     start = (page - 1) * page_size
     end = start + page_size
@@ -273,7 +269,6 @@ async def create_cowork_http(body: CreateCoworkRequest, request: Request):
         payload={
             "name": body.name,
             "description": body.description,
-            "mode": body.mode,
             "conversation": body.conversation,
         },
     )

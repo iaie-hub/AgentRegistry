@@ -159,15 +159,42 @@ registry:
 PYTHONPATH=src python -m agent_registry.main
 ```
 
-### 启动前端 UI
+支持通过命令行参数指定配置路径和端口：
+- `--config` / `-c`: 指定配置文件路径（默认 `config/registry.yaml`）
+- `--port` / `-p`: 覆盖配置文件中的端口设置
 
-前端采用 Vue 3 + Vite 构建，提供可视化监控面板。
+例如，以端口 `8080` 启动后端：
+```bash
+PYTHONPATH=src python -m agent_registry.main -p 8080
+```
+
+### 运行前端 UI
+
+#### 1. 开发环境启动 (前后端分离)
+
+前端采用 Vue 3 + Vite 构建，提供可视化监控面板。在开发环境下，Vite 动将请求代理至后端端口。
 
 ```bash
 cd ui
 pnpm install
 pnpm dev
 ```
+
+#### 2. 单体部署启动 (推荐 - 后端统一托管)
+
+如果希望使用单体部署（由 FastAPI 后端统一托管前端静态页面且无需 Nginx 跨域代理）：
+
+1. **打包前端静态资源**：
+   ```bash
+   cd ui
+   pnpm install
+   pnpm build
+   ```
+2. **启动后端服务**：
+   ```bash
+   PYTHONPATH=src python -m agent_registry.main -p 8000
+   ```
+   启动后，直接访问 `http://localhost:8000` 即可访问完整 Web 控制台。
 
 ### 集成测试
 

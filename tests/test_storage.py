@@ -337,7 +337,6 @@ class TestCoworkCRUD:
         record = CoworkRecord(
             cowork_id="cowork-00000001",
             topic="a2a.cowork.cowork-00000001",
-            mode="discussion",
             creator_id="agent-1",
             name="Test Discussion",
             description="A test discussion",
@@ -347,7 +346,6 @@ class TestCoworkCRUD:
         assert result is not None
         assert result.cowork_id == "cowork-00000001"
         assert result.name == "Test Discussion"
-        assert result.mode == "discussion"
 
     async def test_get_nonexistent_cowork_returns_none(
         self, storage: InMemoryStorage
@@ -359,7 +357,6 @@ class TestCoworkCRUD:
         record = CoworkRecord(
             cowork_id="cowork-00000001",
             topic="a2a.cowork.cowork-00000001",
-            mode="task",
             creator_id="agent-1",
             name="Test",
             description="Test",
@@ -380,7 +377,6 @@ class TestCoworkCRUD:
             record = CoworkRecord(
                 cowork_id=f"cowork-{i:08d}",
                 topic=f"a2a.cowork.cowork-{i:08d}",
-                mode="discussion",
                 creator_id="agent-1",
                 name=f"Cowork {i}",
                 description=f"Description {i}",
@@ -397,7 +393,6 @@ class TestCoworkCRUD:
         record = CoworkRecord(
             cowork_id="cowork-00000001",
             topic="a2a.cowork.cowork-00000001",
-            mode="discussion",
             creator_id="agent-1",
             name="Test",
             description="Test",
@@ -413,7 +408,6 @@ class TestCoworkCRUD:
         record = CoworkRecord(
             cowork_id="cowork-00000001",
             topic="a2a.cowork.cowork-00000001",
-            mode="discussion",
             creator_id="agent-1",
             name="Test",
             description="Test",

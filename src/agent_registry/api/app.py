@@ -87,4 +87,32 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
 
     app.include_router(router, prefix=config.prefix)
 
+    # Serve Vue frontend static files if ui/dist exists (Single-process Deployment)
+    import os
+    from fastapi.staticfiles import StaticFiles
+    from fastapi.responses import FileResponse
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    ui_dist_path = os.path.abspath("ui/dist")
+    if os.path.exists(ui_dist_path):
+        class SPAStaticFiles(StaticFiles):
+            async def get_response(self, path: str, scope):
+                try:
+                    return await super().get_response(path, scope)
+                except StarletteHTTPException as ex:
+                    if ex.status_code == 404:
+                        index_file = os.path.join(ui_dist_path, "index.html")
+                        if os.path.exists(index_file):
+                            return FileResponse(index_file)
+                    raise ex
+
+        app.mount("/", SPAStaticFiles(directory=ui_dist_path, html=True), name="ui")
+    else:
+        api_logger = structlog.get_logger("registry.api")
+        api_logger.warning(
+            "frontend_ui_dist_not_found",
+            path=ui_dist_path,
+            msg="Frontend static files directory not found. Please run 'cd ui && pnpm build' to build the frontend."
+        )
+
     return app

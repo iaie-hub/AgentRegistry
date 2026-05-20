@@ -411,15 +411,9 @@ onUnmounted(() => {
         </h2>
         <div class="divide-y divide-slate-100">
           <PermissionToggle
-            v-model="agent.permissions.allow_create_discussion"
-            label="Allow Create Discussion"
-            description="Allow this agent to create discussion sessions"
-            @update:modelValue="onPermissionChange('allow_create_discussion', $event)"
-          />
-          <PermissionToggle
             v-model="agent.permissions.allow_create_cowork"
             label="Allow Create Cowork"
-            description="Allow this agent to create collaborative tasks"
+            description="Allow this agent to create collaboration sessions"
             @update:modelValue="onPermissionChange('allow_create_cowork', $event)"
           />
         </div>

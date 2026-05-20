@@ -5,7 +5,7 @@ and supporting types (GroupingCriteria, AgentPermissions, ParticipantEntry).
 """
 
 from datetime import UTC, datetime
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -61,16 +61,10 @@ class ParticipantEntry(BaseModel):
 
 
 class CoworkRecord(BaseModel):
-    """Internal storage record for an active collaboration session.
-
-    Unified model covering both discussion-style (open topic) and
-    task-style (structured multi-agent task) collaboration.
-    The `mode` field distinguishes the two.
-    """
+    """Internal storage record for an active collaboration session."""
 
     cowork_id: str
     topic: str
-    mode: Literal["discussion", "task"] = "discussion"
     creator_id: str
     name: str
     description: str

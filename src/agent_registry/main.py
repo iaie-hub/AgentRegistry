@@ -26,7 +26,7 @@ logger = logging.getLogger("registry")
 DEFAULT_CONFIG_PATH = "config/registry.yaml"
 
 
-async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
+async def main(config_path: str = DEFAULT_CONFIG_PATH, port: int | None = None) -> None:
     """Main entry point for the Agent Registry.
 
     Loads configuration, connects to MQ, initializes all services,
@@ -34,6 +34,7 @@ async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
 
     Args:
         config_path: Path to the YAML configuration file.
+        port: Optional API port override.
     """
     # Configure logging
     from agent_registry.config.logger import setup_logging
@@ -42,6 +43,11 @@ async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
     # Load configuration
     logger.info("Loading configuration from %s", config_path)
     config = load_config(config_path)
+
+    # Override port if passed as a CLI parameter
+    if port is not None:
+        logger.info("Overriding API port from configuration with command line parameter: %d", port)
+        config.registry.api.port = port
 
     # Initialize MQ adapter and connect
     mq = NatsJetStreamAdapter()
@@ -74,7 +80,8 @@ async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
     )
     registry_service = RegistryService(
         mq=mq, storage=storage, topic_allocator=topic_allocator,
-        egress=egress, topics=config.registry.topics
+        egress=egress, topics=config.registry.topics,
+        message_max_age=config.registry.heartbeat.message_max_age,
     )
 
     # Start core services (subscribe to MQ subjects)
@@ -129,5 +136,19 @@ async def main(config_path: str = DEFAULT_CONFIG_PATH) -> None:
 
 
 if __name__ == "__main__":
-    config_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CONFIG_PATH
-    asyncio.run(main(config_path))
+    import argparse
+    parser = argparse.ArgumentParser(description="Agent Registry Service")
+    parser.add_argument(
+        "--config", "-c",
+        type=str,
+        default=DEFAULT_CONFIG_PATH,
+        help=f"Path to YAML configuration file (default: {DEFAULT_CONFIG_PATH})"
+    )
+    parser.add_argument(
+        "--port", "-p",
+        type=int,
+        help="Override the API server port"
+    )
+    args = parser.parse_args()
+
+    asyncio.run(main(config_path=args.config, port=args.port))

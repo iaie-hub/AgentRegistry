@@ -42,7 +42,6 @@ export interface TopicAssignment {
 }
 
 export interface AgentPermissions {
-  allow_create_discussion: boolean
   allow_create_cowork: boolean
 }
 

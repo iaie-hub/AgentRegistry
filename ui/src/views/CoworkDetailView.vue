@@ -4,9 +4,9 @@ import { useRoute } from 'vue-router'
 import { useCowork } from '../composables/useCoworks'
 
 const route = useRoute()
-const taskId = computed(() => route.params.id as string)
+const coworkId = computed(() => route.params.id as string)
 
-const { cowork, loading, error, load } = useCowork(taskId.value)
+const { cowork, loading, error, load } = useCowork(coworkId.value)
 
 onMounted(() => {
   load()
@@ -63,13 +63,13 @@ function formatDate(iso: string) {
     <div v-else-if="cowork" class="space-y-6">
       <!-- Header -->
       <div class="flex items-start gap-3">
-        <div class="flex-shrink-0 w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center">
-          <svg class="w-5 h-5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <div class="flex-shrink-0 w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
+          <svg class="w-5 h-5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
           </svg>
         </div>
         <div class="flex-1 min-w-0">
-          <h1 class="text-2xl font-bold text-slate-900">{{ cowork.task_name }}</h1>
+          <h1 class="text-2xl font-bold text-slate-900">{{ cowork.name }}</h1>
           <p class="mt-1 text-slate-600 text-sm">{{ cowork.description }}</p>
         </div>
       </div>
@@ -86,8 +86,8 @@ function formatDate(iso: string) {
         </h2>
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
           <div>
-            <dt class="text-slate-500">Task ID</dt>
-            <dd class="font-mono text-slate-900 mt-0.5">{{ cowork.task_id }}</dd>
+            <dt class="text-slate-500">Cowork ID</dt>
+            <dd class="font-mono text-slate-900 mt-0.5">{{ cowork.cowork_id }}</dd>
           </div>
           <div>
             <dt class="text-slate-500">Creator</dt>
@@ -107,21 +107,6 @@ function formatDate(iso: string) {
         <div class="mt-4 pt-4 border-t border-slate-100">
           <dt class="text-sm text-slate-500 mb-1">NATS Topic</dt>
           <dd class="font-mono text-sm text-slate-900 bg-slate-50 px-3 py-2 rounded border border-slate-100">{{ cowork.topic }}</dd>
-        </div>
-
-        <!-- Required Skills -->
-        <div class="mt-4 pt-4 border-t border-slate-100">
-          <dt class="text-sm text-slate-500 mb-2">Required Skills</dt>
-          <div class="flex flex-wrap gap-1.5">
-            <span
-              v-for="skill in cowork.required_skills"
-              :key="skill"
-              class="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
-            >
-              {{ skill }}
-            </span>
-            <span v-if="cowork.required_skills.length === 0" class="text-sm text-slate-400 italic">No required skills specified</span>
-          </div>
         </div>
       </section>
 
@@ -150,7 +135,7 @@ function formatDate(iso: string) {
             class="flex items-center justify-between py-3"
           >
             <div class="flex items-center gap-3">
-              <div class="flex-shrink-0 w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center text-xs font-semibold text-emerald-700">
+              <div class="flex-shrink-0 w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-xs font-semibold text-indigo-700">
                 {{ idx + 1 }}
               </div>
               <div>
@@ -160,7 +145,7 @@ function formatDate(iso: string) {
                 >
                   {{ p.agent_id }}
                 </router-link>
-                <div v-if="idx === 0" class="text-xs text-emerald-600 font-medium mt-0.5">Initiator</div>
+                <div v-if="idx === 0" class="text-xs text-indigo-600 font-medium mt-0.5">Initiator</div>
               </div>
             </div>
             <span class="text-xs text-slate-500 whitespace-nowrap">Joined {{ formatDate(p.joined_at) }}</span>

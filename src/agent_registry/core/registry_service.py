@@ -46,6 +46,7 @@ class RegistryService:
         topic_allocator: TopicAllocator,
         egress: WebhookEgress | None = None,
         topics: TopicsConfig | None = None,
+        message_max_age: int = 30000,
     ) -> None:
         self._mq = mq
         self._storage = storage
@@ -53,6 +54,7 @@ class RegistryService:
         self._egress = egress
         self._topics = topics or TopicsConfig()
         self._default_ttl = 180000  # ms (180 seconds)
+        self._message_max_age = message_max_age  # ms — messages older than this are discarded
 
     async def start(self) -> None:
         """Subscribe to registry subjects."""
@@ -80,11 +82,36 @@ class RegistryService:
             return reply
         return None
 
+    def _is_message_expired(self, envelope: RegistryEnvelope) -> bool:
+        """Check if a message is too old to process.
+
+        Compares envelope.timestamp against current time. Messages older
+        than message_max_age are considered expired (stale from JetStream
+        backlog after Registry restart).
+        """
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        age_ms = now_ms - envelope.timestamp
+        if age_ms > self._message_max_age:
+            logger.info(
+                "Discarding expired message: action='%s' source='%s' age=%dms (max=%dms)",
+                envelope.action,
+                envelope.source,
+                age_ms,
+                self._message_max_age,
+            )
+            return True
+        return False
+
     async def _on_register(self, msg) -> None:
         """Handle incoming registration messages from NATS."""
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+
+            # Discard expired messages from JetStream backlog
+            if self._is_message_expired(envelope):
+                return
+
             agent_id = envelope.payload.get("agent_id", "<unknown>")
             logger.info("Processing register request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_register(envelope)
@@ -116,6 +143,11 @@ class RegistryService:
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+
+            # Discard expired messages from JetStream backlog
+            if self._is_message_expired(envelope):
+                return
+
             agent_id = envelope.payload.get("agent_id", "<unknown>")
             logger.info("Processing deregister request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_deregister(envelope)

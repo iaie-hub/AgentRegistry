@@ -162,7 +162,6 @@ class CoworkCreatePayload(BaseModel):
 
     name: str
     description: str
-    mode: Literal["discussion", "task"] = "discussion"
     max_participants: Optional[int] = None
     ttl: Optional[int] = None
 

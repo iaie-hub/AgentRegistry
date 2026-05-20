@@ -161,15 +161,42 @@ Ensure NATS server is running, then start the registry service:
 PYTHONPATH=src python -m agent_registry.main
 ```
 
+You can specify the config file path and port using command-line arguments:
+- `--config` / `-c`: Path to the YAML configuration file (default: `config/registry.yaml`)
+- `--port` / `-p`: Override the API server port
+
+For example, start the backend on port `8080`:
+```bash
+PYTHONPATH=src python -m agent_registry.main -p 8080
+```
+
 ### Running the Frontend UI
 
-The UI provides a dashboard for monitoring registered agents and capabilities.
+#### 1. Development Mode (Separated Process)
+
+The UI is built with Vue 3 + Vite. In development mode, Vite will automatically proxy API requests to the backend server.
 
 ```bash
 cd ui
 pnpm install
 pnpm dev
 ```
+
+#### 2. Single-process Deployment (Recommended - Hosted by Backend)
+
+If you prefer a single-process deployment where the FastAPI backend hosts the frontend static files (no Nginx reverse proxy required):
+
+1. **Build the frontend static assets**:
+   ```bash
+   cd ui
+   pnpm install
+   pnpm build
+   ```
+2. **Start the backend service**:
+   ```bash
+   PYTHONPATH=src python -m agent_registry.main -p 8000
+   ```
+   Now you can directly access the full Web Dashboard at `http://localhost:8000`.
 
 ### Integration Testing
 

@@ -79,7 +79,7 @@ export async function sendMessage(payload: {
 }
 
 // ---------------------------------------------------------------------------
-// Discussion APIs
+// Cowork APIs (unified — covers both discussion and task modes)
 // ---------------------------------------------------------------------------
 
 export interface ParticipantEntry {
@@ -87,62 +87,15 @@ export interface ParticipantEntry {
   joined_at: string
 }
 
-export interface DiscussionRecord {
-  discussion_id: string
-  topic: string
-  creator_id: string
-  topic_name: string
-  description: string
-  tags: string[]
-  created_at: string
-  participants: ParticipantEntry[]
-}
-
-export interface DiscussionsResponse extends PaginatedResponse {
-  discussions: DiscussionRecord[]
-}
-
-export async function fetchDiscussions(params?: PaginationParams): Promise<DiscussionsResponse> {
-  const { data } = await api.get('/discussions', { params })
-  return data
-}
-
-export async function fetchDiscussion(discussionId: string): Promise<DiscussionRecord> {
-  const { data } = await api.get(`/discussions/${discussionId}`)
-  return data
-}
-
-export interface CreateDiscussionPayload {
-  agent_id: string
-  topic_name: string
-  description?: string
-  tags?: string[]
-  conversation?: string[]
-}
-
-export interface CreateDiscussionResponse {
-  success: boolean
-  discussion_id: string
-  topic: string
-}
-
-export async function createDiscussion(payload: CreateDiscussionPayload): Promise<CreateDiscussionResponse> {
-  const { data } = await api.post('/discussions', payload)
-  return data
-}
-
-// ---------------------------------------------------------------------------
-// Cowork APIs
-// ---------------------------------------------------------------------------
-
 export interface CoworkRecord {
-  task_id: string
+  cowork_id: string
   topic: string
   creator_id: string
-  task_name: string
+  name: string
   description: string
-  required_skills: string[]
   created_at: string
+  max_participants?: number | null
+  ttl?: number | null
   participants: ParticipantEntry[]
 }
 
@@ -155,22 +108,21 @@ export async function fetchCoworks(params?: PaginationParams): Promise<CoworksRe
   return data
 }
 
-export async function fetchCowork(taskId: string): Promise<CoworkRecord> {
-  const { data } = await api.get(`/coworks/${taskId}`)
+export async function fetchCowork(coworkId: string): Promise<CoworkRecord> {
+  const { data } = await api.get(`/coworks/${coworkId}`)
   return data
 }
 
 export interface CreateCoworkPayload {
   agent_id: string
-  task_name: string
+  name: string
   description?: string
-  required_skills?: string[]
   conversation?: string[]
 }
 
 export interface CreateCoworkResponse {
   success: boolean
-  task_id: string
+  cowork_id: string
   topic: string
 }
 

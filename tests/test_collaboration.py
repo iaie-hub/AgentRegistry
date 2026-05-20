@@ -103,12 +103,12 @@ class TestStart:
 
 
 # ---------------------------------------------------------------------------
-# Cowork Create Tests (discussion mode)
+# Cowork Create Tests
 # ---------------------------------------------------------------------------
 
 
-class TestCoworkCreateDiscussionMode:
-    async def test_create_cowork_discussion_success(
+class TestCoworkCreate:
+    async def test_create_cowork_success(
         self, manager: CollaborationManager, storage: InMemoryStorage
     ):
         envelope = _make_envelope(
@@ -116,7 +116,6 @@ class TestCoworkCreateDiscussionMode:
             payload={
                 "name": "Model Deployment",
                 "description": "Discuss deployment strategies",
-                "mode": "discussion",
             },
         )
         response = await manager.handle_cowork_create(envelope)
@@ -130,26 +129,6 @@ class TestCoworkCreateDiscussionMode:
         assert stored is not None
         assert stored.name == "Model Deployment"
         assert stored.creator_id == "agent-1"
-        assert stored.mode == "discussion"
-
-    async def test_create_cowork_task_mode_success(
-        self, manager: CollaborationManager, storage: InMemoryStorage
-    ):
-        envelope = _make_envelope(
-            source="agent-1",
-            payload={
-                "name": "Full Stack Deploy",
-                "description": "Deploy model end-to-end",
-                "mode": "task",
-            },
-        )
-        response = await manager.handle_cowork_create(envelope)
-        assert response.success is True
-        assert response.cowork_id.startswith("cowork-")
-
-        stored = await storage.get_cowork(response.cowork_id)
-        assert stored is not None
-        assert stored.mode == "task"
 
     async def test_create_cowork_missing_name(
         self, manager: CollaborationManager
@@ -196,27 +175,13 @@ class TestCoworkCreateDiscussionMode:
         envelope = _make_envelope(
             source="unknown-agent",
             payload={
-                "name": "Open Discussion",
+                "name": "Open Cowork",
                 "description": "Anyone can start",
             },
         )
         response = await manager.handle_cowork_create(envelope)
         assert response.success is False
         assert "AGENT_NOT_REGISTERED" in response.error
-
-    async def test_create_cowork_default_mode_is_discussion(
-        self, manager: CollaborationManager, storage: InMemoryStorage
-    ):
-        envelope = _make_envelope(
-            payload={
-                "name": "No Mode Specified",
-                "description": "Should default to discussion",
-            },
-        )
-        response = await manager.handle_cowork_create(envelope)
-        assert response.success is True
-        stored = await storage.get_cowork(response.cowork_id)
-        assert stored.mode == "discussion"
 
 
 # ---------------------------------------------------------------------------

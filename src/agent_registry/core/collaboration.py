@@ -114,17 +114,12 @@ class CollaborationManager:
                 error="name and description are required",
             )
 
-        mode = envelope.payload.get("mode", "discussion")
-        if mode not in ("discussion", "task"):
-            mode = "discussion"
-
         cowork_id = f"cowork-{uuid.uuid4().hex[:8]}"
         topic = f"a2a.cowork.{cowork_id}"
 
         record = CoworkRecord(
             cowork_id=cowork_id,
             topic=topic,
-            mode=mode,
             creator_id=agent_id,
             name=name,
             description=description,
@@ -135,8 +130,8 @@ class CollaborationManager:
         await self._storage.put_cowork(cowork_id, record)
 
         logger.info(
-            "Cowork created: id=%s mode=%s topic=%s creator=%s",
-            cowork_id, mode, topic, agent_id,
+            "Cowork created: id=%s topic=%s creator=%s",
+            cowork_id, topic, agent_id,
         )
 
         # Broadcast cowork.created notification
@@ -151,7 +146,6 @@ class CollaborationManager:
                 "content": {
                     "text": name,
                     "description": description,
-                    "mode": mode,
                     "conversation": envelope.payload.get("conversation", []),
                 },
             },
