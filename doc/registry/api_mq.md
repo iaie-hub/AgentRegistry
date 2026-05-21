@@ -448,10 +448,8 @@ class AgentEventPayload(BaseModel):
 class CoworkCreatePayload(BaseModel):
     name: str                                # 协作名称
     description: str                         # 协作内容描述
-    mode: Literal["discussion", "task"] = "discussion"  # 协作模式
     max_participants: Optional[int] = None   # 最大参与人数，None=不限
     ttl: Optional[int] = None               # 存活时间(ms)，None=手动关闭
-    conversation: Optional[list] = []        # 可选，初始化对话历史
 ```
 
 **响应 Payload:**
@@ -484,7 +482,6 @@ class CoworkCreateResponse(BaseModel):
     "content": {
       "text": "模型部署策略",
       "description": "讨论蓝绿部署与金丝雀发布的适用场景",
-      "mode": "discussion",
       "conversation": []
     }
   }
@@ -505,8 +502,7 @@ class CoworkCreateResponse(BaseModel):
   "reply_to":     "_INBOX.cw001",
   "payload": {
     "name": "模型部署策略",
-    "description": "讨论蓝绿部署与金丝雀发布的适用场景",
-    "mode": "discussion"
+    "description": "讨论蓝绿部署与金丝雀发布的适用场景"
   }
 }
 ```
@@ -572,7 +568,6 @@ class CoworkCreateResponse(BaseModel):
     {
       "cowork_id": "cowork-a1b2c3d4",
       "topic": "a2a.cowork.cowork-a1b2c3d4",
-      "mode": "discussion",
       "creator_id": "agent-001",
       "name": "模型部署策略",
       "description": "讨论蓝绿部署与金丝雀发布的适用场景",
@@ -610,7 +605,6 @@ class CoworkCreateResponse(BaseModel):
   "cowork": {
     "cowork_id": "cowork-a1b2c3d4",
     "topic": "a2a.cowork.cowork-a1b2c3d4",
-    "mode": "discussion",
     "creator_id": "agent-001",
     "name": "模型部署策略",
     "description": "讨论蓝绿部署与金丝雀发布的适用场景",
@@ -726,7 +720,7 @@ Registry 订阅 `a2a.cowork.*` 通配符，自动追踪参与者的加入和离�
   "source":       "agent-002",
   "seq":          1,
   "action":       "join",
-  "resource_type":"discussion",
+  "resource_type":"cowork",
   "reply_to":     null,
   "payload": { "agent_id": "agent-002", "message": "我加入讨论" }
 }

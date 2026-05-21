@@ -75,7 +75,7 @@ AgentRegistry 收到请求后：
 
 ### 第一部分：OpenClaw — 新增 `CoworkInitiator` 模块
 
-**新建文件：** `extensions/agent-registry/src/discussion-initiator.ts`
+**新建文件：** `extensions/agent-registry/src/cowork-initiator.ts`
 
 该模块封装向 AgentRegistry 发起协作的 NATS 请求，供 channel.ts 在 Agent 对话中调用。主要包含协作创建接口定义与 NATS 请求调用逻辑。
 
@@ -85,7 +85,7 @@ AgentRegistry 收到请求后：
 
 ### 第二部分：Agent Skill — 触发条件定义
 
-在绑定 Agent 的工作区创建技能（`~/.openclaw/skills/create-discussion/SKILL.md`），定义何时及如何发起讨论：
+在绑定 Agent 的工作区创建技能（`~/.openclaw/skills/create-cowork/SKILL.md`），定义何时及如何发起讨论：
 
 主要触发条件为：
 
@@ -93,7 +93,7 @@ AgentRegistry 收到请求后：
 - 用户明确请求：“帮我发起讨论”、“召集大家”、“多人协作”等
 - 话题复杂度需要集体推理
 
-调用方式：Agent 调用运行时注入的 `createCowork` 方法（Skill），并传入名称、描述、模式及对话上下文。协作完成后，由发起方的 Agent 主动汇总结论，并将**结果返回**给 mas4s Web UI 用户。
+调用方式：Agent 调用运行时注入的 `createCowork` 方法（Skill），并传入名称、描述及对话上下文。协作完成后，由发起方的 Agent 主动汇总结论，并将**结果返回**给 mas4s Web UI 用户。
 
 ---
 
@@ -117,7 +117,7 @@ AgentRegistry 收到请求后：
 
 | 优先级 | 工作项                                                  | 估时   |
 | ------ | ------------------------------------------------------- | ------ |
-| P0     | `discussion-initiator.ts` — NATS 发起能力               | 1 天   |
+| P0     | `cowork-initiator.ts` — NATS 发起能力               | 1 天   |
 | P0     | Agent Skill 定义（触发条件 + 调用方式）                 | 0.5 天 |
 | P1     | AgentRegistry `POST /coworks` API                       | 0.5 天 |
 | P1     | AgentRegistry Web UI 创建弹窗                           | 1 天   |
@@ -230,126 +230,3 @@ mas4s UI 在现有的 Gateway 客户端长连接上进行拓展：
 - 或实现 Webhook/SSE 推送机制将协作消息转发至用户渠道
 
 
-**修改：** `ui/src/views/DiscussionListView.vue`
-
-在讨论列表中新增“发起讨论”按钮，并实现创建弹窗，提交时调用 AgentRegistry 提供的 HTTP API。
-
----
-
-## 实现优先级
-
-| 优先级 | 工作项                                                  | 估时   |
-| ------ | ------------------------------------------------------- | ------ |
-| P0     | `discussion-initiator.ts` — NATS 发起能力               | 1 天   |
-| P0     | Agent Skill 定义（触发条件 + 调用方式）                 | 0.5 天 |
-| P1     | AgentRegistry `POST /discussions` + `POST /coworks` API | 0.5 天 |
-| P1     | AgentRegistry Web UI 创建弹窗                                         | 1 天   |
-
-P0 完成后，mas4s Web UI 场景可通过 Agent 自主识别发起讨论，P1 提供更友好的人工触发入口。
-
----
-
-## 完整流程（P0 完成后）
-
-```text
-1. 用户在 mas4s Web UI 与 Agent A 对话
-       ↓
-2. Agent A 识别到需要多方协作
-   （AGENTS.md 定义协作触发规则）
-       ↓
-3. Agent A 调用 runtime.agentRegistry.createDiscussion() 发起协作
-       ↓
-4. agent-registry 插件向 registry.discussion.create 发送 NATS 请求
-       ↓
-5. AgentRegistry 验证 Agent A 权限 → 创建 DiscussionRecord
-   → 广播 discussion.created 至 a2a.agent.broadcast.all
-   → createDiscussion() 返回后，Agent A 自动订阅 a2a.discussion.{id}
-       ↓
-6. 所有已注册 OpenClaw 实例收到广播
-   → 各自 Arbiter 读取 AGENTS.md/TOOLS.md
-   → LLM 决策"是否加入"
-   → 肯定则 subscribe(a2a.discussion.{id}, routerHandler) + publish join
-       ↓
-7. 多 Agent 在 a2a.discussion.{id} topic 上协作
-   → 消息通过 MessageRouter 路由至各 Agent 的讨论 AgentSession
-   → LLM 处理后，回复发布至 a2a.discussion.{id}（discussion SessionContext）
-       ↓
-8. 讨论内容可通过 mas4s Web UI 的协作讨论面板实时查看
-   （复用主会话已有通道推送，由 OpenClaw Gateway 插件直接将 NATS 消息转推给前端客户端）
-```
-
----
-
-## 第五部分：实时查看协作过程（mas4s UI）
-
-### 架构选型
-
-| 场景         | 方案                                   | 说明                              |
-| ------------ | -------------------------------------- | --------------------------------- |
-| mas4s Web UI | Gateway extension 复用现有对话通道推送 | 避免新建独立 SSE 带来的维护成本，利用现有双向流 |
-
-```text
-NATS a2a.discussion.{id}
-  └─ OpenClaw Gateway (extension/agent-registry)
-       └─ 监听消息并注入当前用户的 Gateway 会话流 → mas4s Web UI (现有连接)
-```
-
----
-
-
-
-### P1：OpenClaw Extension — NATS 消费与流式注入
-
-在 `extensions/agent-registry` 插件中：
-1. **直接订阅 NATS：** 当用户在界面打开某个讨论面板时，向插件发送指令，插件内部通过 NATS Client 动态订阅对应的 `a2a.discussion.{id}`。
-2. **复用会话流推送：** 插件将接收到的 NATS 消息包装为特定的 Event/Message 类型，通过**现有的 OpenClaw Gateway 对话流通道**发送给前端。不新增独立的流媒体端点，避免维护代价过大。
-
----
-
-### P2：mas4s UI — 讨论实时面板
-
-mas4s UI 在现有的 Gateway 客户端长连接上进行拓展：
-
-1. **协议解析：** 扩展现有的消息处理器，识别并解析来自 `agent-registry` 插件的讨论流事件。
-2. **视图组件：** 新增 `discussion-panel` 组件，展示讨论列表并使用已解析的实时消息驱动面板更新。
-3. **导航接入：** 将视图接入应用主导航。
-
----
-
-### 实现优先级
-
-| 优先级 | 工作项                                       | 估时   | 依赖    |
-| ------ | -------------------------------------------- | ------ | ------- |
-| P1     | extension 消费 NATS 并复用现有通道推送       | 1 天   | —       |
-| P2     | 扩展现有消息解析与 `discussion-panel.ts`     | 1 天   | P1 后端 |
-| P2     | mas4s 导航接入 + 样式完善                    | 0.5 天 | P2 前端 |
-
----
-
-### 完整实时查看链路（P1 完成后）
-
-```text
-用户发起讨论
-  └─ Agent A 调用 createDiscussion()
-       └─ NATS registry.discussion.create → AgentRegistry 创建记录
-            └─ 广播 a2a.agent.broadcast.all → 各 Agent Arbiter 决策
-                 └─ 加入 Agent 发布消息到 a2a.discussion.{id}
-                      └─ OpenClaw Gateway (extension/agent-registry)
-                           └─ 动态订阅 NATS 消息并包装为特殊 Event
-                                └─ (复用现有 Gateway 会话通道) → mas4s discussion-panel ← 用户实时查看
-```
-
-讨论消息的回传存在一个架构边界：**讨论频道（NATS pub/sub）与用户对话频道（mas4s Web UI）是两条独立的消息投递路径**，目前不自动互通。
-
-| 场景                                                | 状态                          |
-| --------------------------------------------------- | ----------------------------- |
-| 讨论创建确认（"Discussion created!"）出现在用户对话 | ✅ 通过 Skill 返回值实现      |
-| Agent B/C 的回复出现在 a2a.discussion.{id}          | ✅ Gaps 1-3 修复后正常工作    |
-| Agent B/C 的回复实时呈现在 mas4s Web UI 协作讨论面板 | ✅ 已经通过复用主通道推送实现 |
-| Agent B/C 的回复出现在 AgentRegistry Web UI         | ❌ 按最新设计，Registry 不持久化对话消息 |
-
-**后续方案建议：**
-
-- 在 AgentRegistry Web UI 的讨论详情页实时展示参与者消息
-- 或在讨论结束后由 Agent A 主动汇总并在用户对话中发送摘要
-- 或实现 Webhook/SSE 推送机制将讨论消息转发至用户渠道
