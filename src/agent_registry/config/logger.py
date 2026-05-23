@@ -10,6 +10,48 @@ import structlog
 _cleanup_registered: bool = False
 
 
+class HeartbeatFilter(logging.Filter):
+    """Filter to suppress heartbeat-related logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Check logger name
+        if record.name == "agent_registry.core.heartbeat_manager":
+            # Allow startup/shutdown logs and critical offline/cleanup logs
+            # but filter out processing details that mention "heartbeat"
+            msg = str(record.msg).lower()
+            if "heartbeat" in msg and "heartbeatmanager started" not in msg and "heartbeatmanager stopped" not in msg:
+                return False
+
+        # Check structured logger event details in record.msg
+        if isinstance(record.msg, dict):
+            subject = record.msg.get("subject")
+            if subject and isinstance(subject, str) and "heartbeat" in subject.lower():
+                return False
+            event = record.msg.get("event")
+            if event and isinstance(event, str) and "heartbeat" in event.lower():
+                return False
+
+        # Check message string and args
+        msg_str = str(record.msg).lower()
+        if "heartbeat" in msg_str:
+            # Let started/stopped logs through
+            if "heartbeatmanager started" in msg_str or "heartbeatmanager stopped" in msg_str:
+                return True
+            return False
+
+        if record.args:
+            if isinstance(record.args, dict):
+                for k, v in record.args.items():
+                    if "heartbeat" in str(k).lower() or "heartbeat" in str(v).lower():
+                        return False
+            elif isinstance(record.args, tuple):
+                for arg in record.args:
+                    if "heartbeat" in str(arg).lower():
+                        return False
+
+        return True
+
+
 def setup_logging(log_dir: str = "logs", json_file_logging: bool = True) -> None:
     """Setup structured logging using structlog.
 
@@ -88,6 +130,7 @@ def setup_logging(log_dir: str = "logs", json_file_logging: bool = True) -> None
     root_logger.handlers.clear()
     root_logger.addHandler(console_handler)
     root_logger.addHandler(file_handler)
+    root_logger.addFilter(HeartbeatFilter())
 
     # Silence noisy loggers
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
