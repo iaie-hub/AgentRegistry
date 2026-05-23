@@ -125,12 +125,16 @@ def setup_logging(log_dir: str = "logs", json_file_logging: bool = True) -> None
     file_handler.setFormatter(file_formatter)
 
     # 3. Configure root logger with direct handlers
+    hb_filter = HeartbeatFilter()
+    console_handler.addFilter(hb_filter)
+    file_handler.addFilter(hb_filter)
+
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
     root_logger.handlers.clear()
     root_logger.addHandler(console_handler)
     root_logger.addHandler(file_handler)
-    root_logger.addFilter(HeartbeatFilter())
+    root_logger.addFilter(hb_filter)
 
     # Silence noisy loggers
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
