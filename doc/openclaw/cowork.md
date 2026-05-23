@@ -244,6 +244,7 @@ mas4s Web UI 用户通过**自然语言对话**触发，Agent 根据注册的工
 | `discover_agents` | Discover Agents | `registry.agent.discover` | Request-Reply |
 | `send_message_to_agent` | Send Message to Agent | `a2a.agent.unicast.{targetAgentId}` | Publish (异步回复) |
 | `create_cowork` | Create Collaboration | `registry.cowork.create` | Request-Reply |
+| `send_cowork_message` | Send Cowork Message | `a2a.cowork.{coworkId}` | Publish (fire-and-forget) |
 
 ---
 
@@ -398,14 +399,113 @@ mas4s Web UI 用户通过**自然语言对话**触发，Agent 根据注册的工
 
 ---
 
+### 工具 4：`send_cowork_message`
+
+**描述：** 向已有的协作会话主动发送消息。消息发布到协作 topic（`a2a.cowork.{coworkId}`），所有参与该协作的 Agent 都会收到。
+
+**触发条件：**
+- 创建协作后需要发送第一条讨论消息
+- 在协作过程中主动提出新问题或分配子任务
+- 发送中间结论或状态更新
+- 用户说："在协作中发消息"、"告诉协作组"、"通知参与者"
+
+**前置条件：** 必须持有有效的 `cowork_id`（来自 `create_cowork` 返回值或已加入的协作）。
+
+**参数：**
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "cowork_id": {
+      "type": "string",
+      "description": "协作会话的 cowork_id（如 \"cowork-a1b2c3d4\"）"
+    },
+    "message": {
+      "type": "string",
+      "description": "要发送的消息内容"
+    },
+    "action": {
+      "type": "string",
+      "description": "可选的信封 action 标签，默认 \"message\""
+    }
+  },
+  "required": ["cowork_id", "message"]
+}
+```
+
+**返回示例：**
+
+```json
+{
+  "success": true,
+  "message_id": "660e8400-e29b-41d4-a716-446655440000",
+  "cowork_id": "cowork-a1b2c3d4",
+  "note": "Message published to the collaboration topic. All participating agents will receive it."
+}
+```
+
+**通信模式：** Fire-and-forget publish。消息发布到 `a2a.cowork.{coworkId}`，所有订阅该 topic 的 Agent 均会收到。无 reply_to，因为协作通信是多播模式——响应也发布在同一 topic 上。
+
+**NATS 消息格式（完整信封）：**
+
+```json
+{
+  "message_id": "660e8400-e29b-41d4-a716-446655440000",
+  "request_id": "770e8400-e29b-41d4-a716-446655440001",
+  "message_type": "req",
+  "timestamp": 1716451200000,
+  "source": "agent-registry-claw-acde48001122",
+  "session": "agent:cowork:group:mas-xxx",
+  "seq": 0,
+  "action": "message",
+  "resource_type": "cowork",
+  "payload": {
+    "action": "message",
+    "agent_id": "agent-registry-claw-acde48001122",
+    "message": "我认为应该选择 Qwen2-72B 模型，它在推理性能和显存占用之间有较好的平衡"
+  },
+  "reply_to": null
+}
+```
+
+**信封字段说明：**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `message_id` | UUID v4 | 消息唯一标识，自动生成 |
+| `request_id` | UUID v4 | 请求追踪 ID，自动生成 |
+| `message_type` | `"req"` | 固定为 `req`（请求类型） |
+| `timestamp` | number | Unix epoch 毫秒时间戳，自动生成 |
+| `source` | string | 发送方的 agentId（从 channel 注册时获取） |
+| `session` | string \| null | 发送方当前的 session key（可选） |
+| `seq` | number | 序列号，固定为 `0`（非会话级联，无需递增） |
+| `action` | string | 信封动作标签，默认 `"message"`，可通过工具参数 `action` 覆盖 |
+| `resource_type` | `"cowork"` | 固定为 `cowork` |
+| `payload` | object | 业务载荷（见下方） |
+| `reply_to` | null | 固定为 `null`（多播模式，无需单独回复地址） |
+
+**Payload 字段说明：**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `payload.action` | string | 消息动作，固定为 `"message"` |
+| `payload.agent_id` | string | 发送方的 agentId（冗余，便于接收方快速识别来源） |
+| `payload.message` | string | 消息正文内容 |
+
+**NATS Subject：** `a2a.cowork.{coworkId}`（如 `a2a.cowork.cowork-a1b2c3d4`）
+
+---
+
 ### 工具注册实现
 
 ```text
 extensions/agent-registry/
-├── index.ts                    # registerFull → api.registerTool() 注册三个工具
+├── index.ts                    # registerFull → api.registerTool() 注册四个工具
 ├── src/tools.ts                # 工具定义 + runtime bridge（setAgentRegistryToolRuntime）
 ├── src/channel.ts              # startAccount 中设置 bridge，teardown 中清理
 ├── src/cowork-initiator.ts     # createCowork NATS 封装
+├── src/cowork-sender.ts        # sendCoworkMessage NATS 封装
 ├── src/agent-discovery.ts      # discoverAgents NATS 封装
 └── src/unicast-sender.ts       # sendMessage NATS 封装
 ```
@@ -445,9 +545,10 @@ Agent 执行:
 
 ### 注意事项
 
-- **工具可见性**：三个工具通过 `api.registerTool()` 注册后，Agent 的 LLM 在 tool list 中可直接看到并调用，无需 Skill 提示词引导。
+- **工具可见性**：四个工具通过 `api.registerTool()` 注册后，Agent 的 LLM 在 tool list 中可直接看到并调用，无需 Skill 提示词引导。
 - **sendMessage 不同步等待响应**：发布后立即返回，响应异步接收。目标 Agent 离线时消息丢失，建议先用 `discover_agents` 确认目标在线。
 - **createCowork 自动订阅**：创建成功后，发起方自动订阅 `a2a.cowork.{id}` topic，加入者的消息会通过 MessageRouter 分发。
-- **权限要求**：`create_cowork` 需要 Agent 在 Registry 中具有 `allow_create_cowork` 权限；`discover_agents` 和 `send_message_to_agent` 无额外权限要求。
+- **sendCoworkMessage 是主动发布**：与 OutboundAdapter（被动回复 inbound）不同，`send_cowork_message` 用于 Agent 主动向协作 topic 发送消息，无需先收到 inbound 消息。
+- **权限要求**：`create_cowork` 需要 Agent 在 Registry 中具有 `allow_create_cowork` 权限；其他工具无额外权限要求。
 - **runtime bridge 生命周期**：工具仅在 agent-registry channel 连接期间可用。channel 未启动或已停止时，工具调用会返回明确的错误提示。
 
