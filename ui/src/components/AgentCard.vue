@@ -68,6 +68,14 @@ function navigateToDetail() {
       <span class="text-xs text-slate-500 uppercase">{{ agent.card.transport }}</span>
     </div>
 
+    <!-- IP Address -->
+    <div v-if="agent.card.ip && agent.card.ip !== '0.0.0.0'" class="mt-1.5 flex items-center gap-1.5">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5.05 3.636a1 1 0 010 1.414 7 7 0 000 9.9 1 1 0 11-1.414 1.414 9 9 0 010-12.728 1 1 0 011.414 0zm9.9 0a1 1 0 011.414 0 9 9 0 010 12.728 1 1 0 11-1.414-1.414 7 7 0 000-9.9 1 1 0 010-1.414zM7.879 6.464a1 1 0 010 1.414 3 3 0 000 4.243 1 1 0 11-1.415 1.414 5 5 0 010-7.07 1 1 0 011.415 0zm4.242 0a1 1 0 011.415 0 5 5 0 010 7.072 1 1 0 01-1.415-1.415 3 3 0 000-4.242 1 1 0 010-1.415zM10 9a1 1 0 100 2 1 1 0 000-2z" clip-rule="evenodd" />
+      </svg>
+      <span class="text-xs text-slate-500 font-mono">{{ agent.card.ip }}</span>
+    </div>
+
     <!-- Skill tags -->
     <div v-if="allTags.length > 0" class="mt-3 flex flex-wrap gap-1">
       <SkillTag v-for="tag in allTags" :key="tag" :tag="tag" />

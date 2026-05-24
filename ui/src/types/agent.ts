@@ -30,6 +30,7 @@ export interface AgentCard {
   icon?: string
   agent_id: string
   mac: string
+  ip: string
   transport: TransportType
   endpoint?: string
   status: AgentStatus

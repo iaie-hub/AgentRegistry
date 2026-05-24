@@ -257,6 +257,10 @@ onUnmounted(() => {
             <dt class="text-slate-500">MAC Address</dt>
             <dd class="font-mono text-slate-900">{{ agent.card.mac }}</dd>
           </div>
+          <div>
+            <dt class="text-slate-500">IP Address</dt>
+            <dd class="font-mono text-slate-900">{{ agent.card.ip || '—' }}</dd>
+          </div>
         </dl>
 
         <!-- Capabilities -->
