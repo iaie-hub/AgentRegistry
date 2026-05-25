@@ -1,7 +1,7 @@
 """Record models for Agent Registry storage.
 
-Defines AgentRecord, GroupRecord, DiscussionRecord, CoworkRecord,
-and supporting types (GroupingCriteria, AgentPermissions, DiscussionMessage).
+Defines AgentRecord, GroupRecord, CoworkRecord,
+and supporting types (GroupingCriteria, AgentPermissions, ParticipantEntry).
 """
 
 from datetime import UTC, datetime
@@ -16,7 +16,6 @@ from agent_registry.models.messages import AgentLoad, TopicAssignment
 class AgentPermissions(BaseModel):
     """Per-agent permission flags controlling collaboration capabilities."""
 
-    allow_create_discussion: bool = True
     allow_create_cowork: bool = True
 
 
@@ -55,34 +54,21 @@ class GroupRecord(BaseModel):
 
 
 class ParticipantEntry(BaseModel):
-    """A single participant in a discussion or cowork."""
+    """A single participant in a cowork session."""
 
     agent_id: str
     joined_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-
-class DiscussionRecord(BaseModel):
-    """Internal storage record for an active discussion session."""
-
-    discussion_id: str
-    topic: str
-    creator_id: str
-    topic_name: str
-    description: str
-    tags: list[str] = []
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    participants: list[ParticipantEntry] = []
-
-
 class CoworkRecord(BaseModel):
-    """Internal storage record for an active collaborative task."""
+    """Internal storage record for an active collaboration session."""
 
-    task_id: str
+    cowork_id: str
     topic: str
     creator_id: str
-    task_name: str
+    name: str
     description: str
-    required_skills: list[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    max_participants: Optional[int] = None
+    ttl: Optional[int] = None
     participants: list[ParticipantEntry] = []

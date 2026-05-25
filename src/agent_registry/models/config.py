@@ -11,6 +11,7 @@ class HeartbeatConfig(BaseModel):
     ttl: int = 150000  # Agent heartbeat TTL (ms) — must be > agent send interval with margin
     check_interval: int = 10000  # Health check interval (ms)
     cleanup_delay: int = 1800000  # Offline agent cleanup delay (ms)
+    message_max_age: int = 30000  # Max age (ms) for incoming messages; older messages are discarded
 
 
 class StreamConfig(BaseModel):
@@ -68,10 +69,6 @@ class TopicsConfig(BaseModel):
     agent_discover: str = "registry.agent.discover"
     agent_event_online: str = "registry.agent.event.online"
     agent_event_offline: str = "registry.agent.event.offline"
-    discussion_create: str = "registry.discussion.create"
-    discussion_close: str = "registry.discussion.close"
-    discussion_list: str = "registry.discussion.list"
-    discussion_get: str = "registry.discussion.get"
     cowork_create: str = "registry.cowork.create"
     cowork_close: str = "registry.cowork.close"
     cowork_list: str = "registry.cowork.list"

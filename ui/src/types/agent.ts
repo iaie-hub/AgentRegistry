@@ -30,6 +30,7 @@ export interface AgentCard {
   icon?: string
   agent_id: string
   mac: string
+  ip: string
   transport: TransportType
   endpoint?: string
   status: AgentStatus
@@ -42,7 +43,6 @@ export interface TopicAssignment {
 }
 
 export interface AgentPermissions {
-  allow_create_discussion: boolean
   allow_create_cowork: boolean
 }
 

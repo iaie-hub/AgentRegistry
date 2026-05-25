@@ -46,6 +46,7 @@ class RegistryService:
         topic_allocator: TopicAllocator,
         egress: WebhookEgress | None = None,
         topics: TopicsConfig | None = None,
+        message_max_age: int = 30000,
     ) -> None:
         self._mq = mq
         self._storage = storage
@@ -53,6 +54,7 @@ class RegistryService:
         self._egress = egress
         self._topics = topics or TopicsConfig()
         self._default_ttl = 180000  # ms (180 seconds)
+        self._message_max_age = message_max_age  # ms — messages older than this are discarded
 
     async def start(self) -> None:
         """Subscribe to registry subjects."""
@@ -80,11 +82,36 @@ class RegistryService:
             return reply
         return None
 
+    def _is_message_expired(self, envelope: RegistryEnvelope) -> bool:
+        """Check if a message is too old to process.
+
+        Compares envelope.timestamp against current time. Messages older
+        than message_max_age are considered expired (stale from JetStream
+        backlog after Registry restart).
+        """
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        age_ms = now_ms - envelope.timestamp
+        if age_ms > self._message_max_age:
+            logger.info(
+                "Discarding expired message: action='%s' source='%s' age=%dms (max=%dms)",
+                envelope.action,
+                envelope.source,
+                age_ms,
+                self._message_max_age,
+            )
+            return True
+        return False
+
     async def _on_register(self, msg) -> None:
         """Handle incoming registration messages from NATS."""
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+
+            # Discard expired messages from JetStream backlog
+            if self._is_message_expired(envelope):
+                return
+
             agent_id = envelope.payload.get("agent_id", "<unknown>")
             logger.info("Processing register request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_register(envelope)
@@ -116,6 +143,11 @@ class RegistryService:
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
+
+            # Discard expired messages from JetStream backlog
+            if self._is_message_expired(envelope):
+                return
+
             agent_id = envelope.payload.get("agent_id", "<unknown>")
             logger.info("Processing deregister request: agent_id='%s' source='%s'", agent_id, envelope.source)
             response = await self.handle_deregister(envelope)
@@ -144,6 +176,8 @@ class RegistryService:
 
     async def _on_discover(self, msg) -> None:
         """Handle incoming discovery messages from NATS."""
+        import time
+        perf_start = time.monotonic()
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
@@ -169,10 +203,27 @@ class RegistryService:
         )
         reply_to = self._get_reply_subject(msg, envelope) if envelope else None
         if reply_to:
+            perf_before_publish = time.monotonic()
             logger.debug("Sending discover response to reply_to='%s' total=%d", reply_to, response.total)
             await self._mq.publish(
                 reply_to, response_envelope.model_dump_json().encode()
             )
+            perf_end = time.monotonic()
+            total_ms = (perf_end - perf_start) * 1000
+            if total_ms > 100:
+                logger.warning(
+                    "[perf:discover] slow discover: total=%.1fms query=%.1fms serialize+publish=%.1fms total_agents=%d source=%s",
+                    total_ms,
+                    (perf_before_publish - perf_start) * 1000,
+                    (perf_end - perf_before_publish) * 1000,
+                    response.total,
+                    envelope.source if envelope else "unknown",
+                )
+            else:
+                logger.info(
+                    "[perf:discover] discover complete: total=%.1fms total_agents=%d source=%s",
+                    total_ms, response.total, envelope.source if envelope else "unknown",
+                )
         else:
             logger.debug("No reply_to for discover request, response not sent")
 
@@ -188,9 +239,9 @@ class RegistryService:
         Validates the AgentCard, checks for agent_id conflicts, stores the
         record, and broadcasts an online event for new registrations.
 
-        If the requested agent_id is already occupied, returns a failure with
-        error code "AGENT_ID_CONFLICT". The caller is responsible for generating
-        a unique agent_id (e.g. by appending a UUID suffix) and retrying.
+        If the requested agent_id is already occupied by an agent with a different MAC address,
+        returns a failure with error code "AGENT_ID_CONFLICT".
+        If it matches the MAC address of an existing agent, performs an idempotent re-registration.
         """
         # Validate AgentCard from payload
         try:
@@ -202,19 +253,34 @@ class RegistryService:
             )
 
         # ------------------------------------------------------------------
-        # Conflict detection: reject if agent_id is already occupied.
+        # Conflict detection: reject if agent_id is occupied by another MAC.
         # ------------------------------------------------------------------
         existing = await self._storage.get_agent(card.agent_id)
         if existing:
-            logger.info(
-                "agent_id '%s' already occupied — rejecting registration (source='%s')",
-                card.agent_id,
-                envelope.source,
-            )
-            return AgentRegisterResponse(
-                success=False,
-                error="AGENT_ID_CONFLICT",
-            )
+            if existing.card.mac == card.mac:
+                # Same agent (same MAC), allow re-registration
+                all_tags: list[str] = []
+                for skill in card.skills:
+                    all_tags.extend(skill.tags)
+                group_id = self._topic_allocator.compute_group_id(all_tags, card.mac)
+                logger.debug(
+                    "Agent '%s' matching MAC '%s' re-registering",
+                    card.agent_id,
+                    card.mac,
+                )
+                return await self._handle_reregistration(existing, card, all_tags, group_id)
+            else:
+                logger.info(
+                    "agent_id '%s' already occupied by MAC '%s' (new registration MAC='%s') — rejecting registration (source='%s')",
+                    card.agent_id,
+                    existing.card.mac,
+                    card.mac,
+                    envelope.source,
+                )
+                return AgentRegisterResponse(
+                    success=False,
+                    error="AGENT_ID_CONFLICT",
+                )
 
         # Extract all skill tags for grouping
         all_tags: list[str] = []

@@ -13,12 +13,9 @@ Endpoints:
 - POST /messages/send          → MessageService.send
 
 Collaboration:
-- GET  /discussions            → list all active discussions
-- POST /discussions            → create a new discussion (HTTP trigger)
-- GET  /discussions/{id}       → get a single discussion with participants
 - GET  /coworks                → list all active coworks
 - POST /coworks                → create a new cowork (HTTP trigger)
-- GET  /coworks/{id}           → get a single cowork with participants
+- GET  /coworks/{cowork_id}    → get a single cowork with participants
 """
 
 from typing import Optional
@@ -204,100 +201,17 @@ async def send_message(request: Request, body: MessageSendRequest):
 
 
 # ---------------------------------------------------------------------------
-# Collaboration routes (read-only GET + write POST via CollaborationManager)
+# Collaboration routes (unified cowork — covers discussion and task modes)
 # ---------------------------------------------------------------------------
-
-
-class CreateDiscussionRequest(BaseModel):
-    """POST /discussions request body."""
-
-    agent_id: str
-    topic_name: str
-    description: str = ""
-    tags: list[str] = []
-    conversation: list[str] = []
 
 
 class CreateCoworkRequest(BaseModel):
     """POST /coworks request body."""
 
     agent_id: str
-    task_name: str
+    name: str
     description: str = ""
-    required_skills: list[str] = []
     conversation: list[str] = []
-
-
-@router.get("/discussions")
-async def list_discussions(
-    request: Request,
-    page: int = Query(1, ge=1, description="Page number (1-based)"),
-    page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
-):
-    """List all active discussion sessions with participants, with pagination."""
-    discussions = await request.app.state.storage.list_discussions()
-    total = len(discussions)
-    start = (page - 1) * page_size
-    end = start + page_size
-    page_items = discussions[start:end]
-    return {
-        "discussions": [d.model_dump() for d in page_items],
-        "count": len(page_items),
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
-
-
-@router.get("/discussions/{discussion_id}")
-async def get_discussion(request: Request, discussion_id: str):
-    """Get a single discussion session by ID, including participants."""
-    record = await request.app.state.storage.get_discussion(discussion_id)
-    if not record:
-        raise HTTPException(
-            status_code=404,
-            detail={"success": False, "error": f"Discussion '{discussion_id}' not found", "code": "NOT_FOUND"},
-        )
-    return record.model_dump()
-
-
-@router.post("/discussions")
-async def create_discussion_http(body: CreateDiscussionRequest, request: Request):
-    """Create a new discussion session via HTTP (Web UI trigger).
-
-    Reuses the same CollaborationManager business logic as the NATS path.
-    Requires the agent to be registered, online, and have allow_create_discussion.
-    """
-    collaboration = request.app.state.collaboration
-    if collaboration is None:
-        raise HTTPException(
-            status_code=503,
-            detail={"success": False, "error": "CollaborationManager unavailable", "code": "SERVICE_UNAVAILABLE"},
-        )
-
-    envelope = RegistryEnvelope(
-        source=body.agent_id,
-        message_type="req",
-        action="discussion_create",
-        resource_type="collaboration",
-        payload={
-            "topic_name": body.topic_name,
-            "description": body.description,
-            "tags": body.tags,
-            "conversation": body.conversation,
-        },
-    )
-    result = await collaboration.handle_discussion_create(envelope)
-    if not result.success:
-        raise HTTPException(
-            status_code=400,
-            detail={"success": False, "error": result.error, "code": "CREATE_FAILED"},
-        )
-    return {
-        "success": True,
-        "discussion_id": result.discussion_id,
-        "topic": result.topic,
-    }
 
 
 @router.get("/coworks")
@@ -306,7 +220,7 @@ async def list_coworks(
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page (max 100)"),
 ):
-    """List all active collaborative tasks with participants, with pagination."""
+    """List all active cowork sessions with participants, with pagination."""
     coworks = await request.app.state.storage.list_coworks()
     total = len(coworks)
     start = (page - 1) * page_size
@@ -321,21 +235,21 @@ async def list_coworks(
     }
 
 
-@router.get("/coworks/{task_id}")
-async def get_cowork(request: Request, task_id: str):
-    """Get a single collaborative task by ID, including participants."""
-    record = await request.app.state.storage.get_cowork(task_id)
+@router.get("/coworks/{cowork_id}")
+async def get_cowork(request: Request, cowork_id: str):
+    """Get a single cowork session by ID, including participants."""
+    record = await request.app.state.storage.get_cowork(cowork_id)
     if not record:
         raise HTTPException(
             status_code=404,
-            detail={"success": False, "error": f"Cowork '{task_id}' not found", "code": "NOT_FOUND"},
+            detail={"success": False, "error": f"Cowork '{cowork_id}' not found", "code": "NOT_FOUND"},
         )
     return record.model_dump()
 
 
 @router.post("/coworks")
 async def create_cowork_http(body: CreateCoworkRequest, request: Request):
-    """Create a new collaborative task via HTTP (Web UI trigger).
+    """Create a new cowork session via HTTP (Web UI trigger).
 
     Reuses the same CollaborationManager business logic as the NATS path.
     Requires the agent to be registered, online, and have allow_create_cowork.
@@ -353,9 +267,8 @@ async def create_cowork_http(body: CreateCoworkRequest, request: Request):
         action="cowork_create",
         resource_type="cowork",
         payload={
-            "task_name": body.task_name,
+            "name": body.name,
             "description": body.description,
-            "required_skills": body.required_skills,
             "conversation": body.conversation,
         },
     )
@@ -367,6 +280,6 @@ async def create_cowork_http(body: CreateCoworkRequest, request: Request):
         )
     return {
         "success": True,
-        "task_id": result.task_id,
+        "cowork_id": result.cowork_id,
         "topic": result.topic,
     }

@@ -70,6 +70,8 @@ mq:
     token: ${TEST_NATS_TOKEN}
 """
         os.environ["TEST_NATS_TOKEN"] = "my-secret-token"
+        # Temporarily remove any pre-existing environment override to prevent test interference
+        old_token = os.environ.pop("AGENT_REGISTRY_NATS_TOKEN", None)
         try:
             with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
                 f.write(yaml_with_env)
@@ -80,6 +82,8 @@ mq:
             os.unlink(f.name)
         finally:
             del os.environ["TEST_NATS_TOKEN"]
+            if old_token is not None:
+                os.environ["AGENT_REGISTRY_NATS_TOKEN"] = old_token
 
     def test_env_var_override_nats_url_and_token(self):
         """AGENT_REGISTRY_NATS_URL and AGENT_REGISTRY_NATS_TOKEN override config values."""

@@ -211,7 +211,7 @@ class AgentService:
     ) -> dict:
         """Update collaboration permission flags for an agent.
 
-        Accepted keys in *body*: allow_create_discussion, allow_create_cowork.
+        Accepted keys in *body*: allow_create_cowork.
         Unknown keys are silently ignored.
 
         Args:
@@ -228,8 +228,6 @@ class AgentService:
         if not record:
             raise AgentNotFoundError(agent_id)
 
-        if "allow_create_discussion" in body:
-            record.permissions.allow_create_discussion = body["allow_create_discussion"]
         if "allow_create_cowork" in body:
             record.permissions.allow_create_cowork = body["allow_create_cowork"]
 

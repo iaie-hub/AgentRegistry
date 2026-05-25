@@ -68,16 +68,43 @@ class HeartbeatManager:
         """Callback for incoming heartbeat MQ messages."""
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
-            await self.handle_heartbeat(envelope)
+
+            # Discard expired messages from JetStream backlog
+            if self._is_message_expired(envelope):
+                return
+
+            await self.handle_heartbeat(envelope, msg)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to process heartbeat message: %s", exc)
 
-    async def handle_heartbeat(self, envelope: RegistryEnvelope) -> None:
+    def _is_message_expired(self, envelope: RegistryEnvelope) -> bool:
+        """Check if a message is too old to process.
+
+        Messages older than config.message_max_age are considered expired
+        (stale from JetStream backlog after Registry restart).
+        """
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        age_ms = now_ms - envelope.timestamp
+        if age_ms > self._config.message_max_age:
+            logger.debug(
+                "Discarding expired heartbeat: source='%s' age=%dms (max=%dms)",
+                envelope.source,
+                age_ms,
+                self._config.message_max_age,
+            )
+            return True
+        return False
+
+    async def handle_heartbeat(self, envelope: RegistryEnvelope, msg=None) -> None:
         """Process a heartbeat envelope: update last_seen, status, and load.
+
+        After processing, sends an ack response to envelope.reply_to if present,
+        allowing the agent to detect Registry liveness.
 
         Args:
             envelope: A RegistryEnvelope whose payload contains agent_id,
                       status, and optionally load information.
+            msg: The raw MQ message (used as fallback for reply subject).
         """
         agent_id = envelope.payload.get("agent_id")
         status = envelope.payload.get("status")
@@ -105,6 +132,27 @@ class HeartbeatManager:
 
         await self._storage.put_agent(agent_id, record)
         logger.debug("Heartbeat processed for agent %s", agent_id)
+
+        # Send ack response if reply_to is present
+        reply_to = envelope.reply_to
+        if not reply_to and msg:
+            raw_reply = getattr(msg, "reply", None)
+            if raw_reply and not raw_reply.startswith("$JS.ACK."):
+                reply_to = raw_reply
+
+        if reply_to:
+            response_envelope = RegistryEnvelope(
+                source="registry",
+                request_id=envelope.request_id,
+                message_type="res",
+                action="heartbeat",
+                resource_type="agent",
+                payload={"agent_id": agent_id, "status": "ack"},
+            )
+            await self._mq.publish(
+                reply_to, response_envelope.model_dump_json().encode()
+            )
+            logger.debug("Heartbeat ack sent to %s for agent %s", reply_to, agent_id)
 
     # ------------------------------------------------------------------
     # Periodic health check

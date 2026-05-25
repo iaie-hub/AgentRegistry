@@ -1,6 +1,6 @@
 # OpenClaw 实例协作决策机制
 
-本文档说明 OpenClaw 的 `agent-registry` 插件如何让每个实例独立询问其绑定 Agent「是否加入讨论/协作任务」，以及多实例并发场景下的隔离保证。
+本文档说明 OpenClaw 的 `agent-registry` 插件如何让每个实例独立询问其绑定 Agent「是否加入协作」，以及多实例并发场景下的隔离保证。
 
 ---
 

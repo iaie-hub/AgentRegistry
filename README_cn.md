@@ -136,12 +136,10 @@ registry:
     agent_discover: registry.agent.discover       # Agent 发现查询
     agent_event_online: registry.agent.event.online   # Agent 上线事件广播
     agent_event_offline: registry.agent.event.offline # Agent 离线事件广播
-    discussion_create: registry.discussion.create     # 创建讨论组
-    discussion_close: registry.discussion.close       # 关闭讨论组
-    discussion_list: registry.discussion.list         # 查询讨论组列表
-    cowork_create: registry.cowork.create             # 创建协作任务
-    cowork_close: registry.cowork.close               # 关闭协作任务
-    cowork_list: registry.cowork.list                 # 查询协作任务列表
+    cowork_create: registry.cowork.create             # 创建协作会话
+    cowork_close: registry.cowork.close               # 关闭协作会话
+    cowork_list: registry.cowork.list                 # 查询协作会话列表
+    cowork_get: registry.cowork.get                   # 查询单个协作会话
 ```
 
 如不配置 `topics` 段，所有 Subject 使用上述默认值。可按需修改部分字段，例如添加环境前缀：
@@ -161,9 +159,20 @@ registry:
 PYTHONPATH=src python -m agent_registry.main
 ```
 
-### 启动前端 UI
+支持通过命令行参数指定配置路径和端口：
+- `--config` / `-c`: 指定配置文件路径（默认 `config/registry.yaml`）
+- `--port` / `-p`: 覆盖配置文件中的端口设置
 
-前端采用 Vue 3 + Vite 构建，提供可视化监控面板。
+例如，以端口 `8080` 启动后端：
+```bash
+PYTHONPATH=src python -m agent_registry.main -p 8080
+```
+
+### 运行前端 UI
+
+#### 1. 开发环境启动 (前后端分离)
+
+前端采用 Vue 3 + Vite 构建，提供可视化监控面板。在开发环境下，Vite 动将请求代理至后端端口。
 
 ```bash
 cd ui
@@ -171,13 +180,29 @@ pnpm install
 pnpm dev
 ```
 
+#### 2. 单体部署启动 (推荐 - 后端统一托管)
+
+如果希望使用单体部署（由 FastAPI 后端统一托管前端静态页面且无需 Nginx 跨域代理）：
+
+1. **打包前端静态资源**：
+   ```bash
+   cd ui
+   pnpm install
+   pnpm build
+   ```
+2. **启动后端服务**：
+   ```bash
+   PYTHONPATH=src python -m agent_registry.main -p 8000
+   ```
+   启动后，直接访问 `http://localhost:8000` 即可访问完整 Web 控制台。
+
 ### 集成测试
 
 使用 `tests/test_nats_topics.py` 验证所有 NATS Topic。脚本读取与注册中心相同的 `config/registry.yaml`，支持全套自动化测试和单项交互式测试两种模式。
 
 #### 全套测试
 
-完整走一遍生命周期：注册 → 发现 → 讨论组 → 协作任务 → 注销。
+完整走一遍生命周期：注册 → 发现 → 协作（discussion/task 模式） → 注销。
 
 ```bash
 # 确保注册中心后端已在另一个终端启动
@@ -188,7 +213,7 @@ PYTHONPATH=src python tests/test_nats_topics.py
 
 ```bash
 # 指定 Agent ID（可选，默认自动生成）
-PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [--target <id>] [--message "..."] [--topic-name "..."] [--task-name "..."] [--description "..."] [--tags "..."] [--skills "..."] [--priority "..."]
+PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [--target <id>] [--message "..."] [--name "..."] [--description "..."]
 ```
 
 **Agent 管理**
@@ -199,27 +224,16 @@ PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [-
 | `discover` | 按技能标签查询已注册 Agent |
 | `deregister` | 注销 Agent |
 
-**讨论组**
+**协作会话（统一 Cowork，通过 mode 区分 discussion/task）**
 
 | 命令 | 参数 | 说明 |
 |------|------|------|
-| `discussion_create` | — | 创建讨论组，自动加入并侦听消息；Ctrl+C 退出时关闭讨论组 |
-| `discussion_join` | `--target <discussion_id>` | 加入指定讨论组并持续侦听消息 |
-| `discussion_send` | `--target <discussion_id>` `--message "..."` | 向指定讨论组发送一条测试消息 |
-| `discussion_close` | `--target <discussion_id>` | 关闭指定讨论组（省略 `--target` 则先创建再关闭） |
-| `discussion_list` | — | 查询所有活跃讨论组 |
-| `discussion_get` | `--target <discussion_id>` | 查询指定讨论组详情 |
-
-**协作任务**
-
-| 命令 | 参数 | 说明 |
-|------|------|------|
-| `cowork_create` | — | 创建协作任务，自动加入并侦听消息；Ctrl+C 退出时关闭任务 |
-| `cowork_join` | `--target <task_id>` | 加入指定协作任务并持续侦听消息 |
-| `cowork_send` | `--target <task_id>` `--message "..."` | 向指定协作任务发送一条测试消息 |
-| `cowork_close` | `--target <task_id>` | 关闭指定协作任务（省略 `--target` 则先创建再关闭） |
-| `cowork_list` | — | 查询所有活跃协作任务 |
-| `cowork_get` | `--target <task_id>` | 查询指定协作任务详情 |
+| `cowork_create` | — | 创建协作会话，自动加入并侦听消息；Ctrl+C 退出时关闭 |
+| `cowork_join` | `--target <cowork_id>` | 加入指定协作会话并持续侦听消息 |
+| `cowork_send` | `--target <cowork_id>` `--message "..."` | 向指定协作会话发送一条测试消息 |
+| `cowork_close` | `--target <cowork_id>` | 关闭指定协作会话（省略 `--target` 则先创建再关闭） |
+| `cowork_list` | — | 查询所有活跃协作会话 |
+| `cowork_get` | `--target <cowork_id>` | 查询指定协作会话详情 |
 
 #### 典型使用示例
 
@@ -227,35 +241,20 @@ PYTHONPATH=src python tests/test_nats_topics.py <测试名> [--id <agent_id>] [-
 # 注册并持续侦听（Ctrl+C 自动注销）
 PYTHONPATH=src python tests/test_nats_topics.py register --id my-agent-001
 
-# 创建讨论组，自动加入侦听（Ctrl+C 自动关闭）
-PYTHONPATH=src python tests/test_nats_topics.py discussion_create
-
-# 创建自定义内容的讨论组
-PYTHONPATH=src python tests/test_nats_topics.py discussion_create --topic-name "大模型部署" --description "讨论大模型私有化部署方案" --tags "llm,deploy"
-
-# 在另一个终端加入同一讨论组
-PYTHONPATH=src python tests/test_nats_topics.py discussion_join --target disc-a1b2c3d4
-
-# 向讨论组发送消息
-PYTHONPATH=src python tests/test_nats_topics.py discussion_send --target disc-a1b2c3d4 --message "蓝绿部署方案如何？"
-
-# 关闭指定讨论组
-PYTHONPATH=src python tests/test_nats_topics.py discussion_close --target disc-a1b2c3d4
-
-# 创建协作任务，自动加入侦听（Ctrl+C 自动关闭）
+# 创建协作会话（discussion 模式），自动加入侦听（Ctrl+C 自动关闭）
 PYTHONPATH=src python tests/test_nats_topics.py cowork_create
 
-# 创建自定义内容的协作任务
-PYTHONPATH=src python tests/test_nats_topics.py cowork_create --task-name "GPU 节点扩容" --description "需要协作扩容两个GPU节点并部署基础环境" --skills "vm,gpu,network" --priority "high"
+# 创建自定义内容的协作会话
+PYTHONPATH=src python tests/test_nats_topics.py cowork_create --name "大模型部署" --description "讨论大模型私有化部署方案"
 
-# 加入已有协作任务
-PYTHONPATH=src python tests/test_nats_topics.py cowork_join --target task-e5f6a7b8
+# 在另一个终端加入同一协作会话
+PYTHONPATH=src python tests/test_nats_topics.py cowork_join --target cowork-a1b2c3d4
 
-# 向协作任务发送消息
-PYTHONPATH=src python tests/test_nats_topics.py cowork_send --target task-e5f6a7b8 --message "VM 已创建完成"
+# 向协作会话发送消息
+PYTHONPATH=src python tests/test_nats_topics.py cowork_send --target cowork-a1b2c3d4 --message "蓝绿部署方案如何？"
 
-# 关闭指定协作任务
-PYTHONPATH=src python tests/test_nats_topics.py cowork_close --target task-e5f6a7b8
+# 关闭指定协作会话
+PYTHONPATH=src python tests/test_nats_topics.py cowork_close --target cowork-a1b2c3d4
 ```
 
 #### 广播消息发送与监听测试

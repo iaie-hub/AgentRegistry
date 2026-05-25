@@ -198,6 +198,12 @@ async def main() -> None:
     # Subscribe callback
     def make_cb(sub_name: str):
         async def cb(msg):
+            try:
+                envelope = json.loads(msg.data)
+                if isinstance(envelope, dict) and envelope.get("action") == "heartbeat":
+                    return
+            except Exception:
+                pass
             print_received_broadcast(msg.subject, msg.data)
         return cb
 

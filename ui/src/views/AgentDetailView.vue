@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchAgent, updatePermissions } from '../api/registry'
 import type { AgentRecord } from '../types/agent'
 import PermissionToggle from '../components/PermissionToggle.vue'
+import MarkdownRender from 'markstream-vue'
+import 'markstream-vue/index.css'
 
 const route = useRoute()
 const router = useRouter()
@@ -66,6 +68,32 @@ async function onPermissionChange(key: string, value: boolean) {
   }
 }
 
+const descriptionExpanded = ref(false)
+const descriptionClamped = ref(false)
+const descriptionRef = ref<HTMLElement | null>(null)
+
+let mutationObserver: MutationObserver | null = null
+
+function checkDescriptionClamped() {
+  const el = descriptionRef.value
+  if (el) {
+    const target = el.firstElementChild || el
+    descriptionClamped.value = target.scrollHeight > target.clientHeight
+  }
+}
+
+function setupMutationObserver(el: HTMLElement) {
+  if (mutationObserver) {
+    mutationObserver.disconnect()
+  }
+  mutationObserver = new MutationObserver(() => {
+    if (!descriptionExpanded.value) {
+      checkDescriptionClamped()
+    }
+  })
+  mutationObserver.observe(el, { childList: true, subtree: true, characterData: true })
+}
+
 const statusColor = computed(() => {
   if (!agent.value) return 'bg-gray-400'
   switch (agent.value.card.status) {
@@ -93,8 +121,22 @@ onMounted(async () => {
   uptimeInterval = setInterval(computeUptime, 1000)
 })
 
+watch(agent, () => {
+  if (agent.value) {
+    nextTick(() => {
+      if (descriptionRef.value) {
+        setupMutationObserver(descriptionRef.value)
+        // Also check immediately and after a short delay to catch late renders
+        checkDescriptionClamped()
+        setTimeout(checkDescriptionClamped, 150)
+      }
+    })
+  }
+})
+
 onUnmounted(() => {
   if (uptimeInterval) clearInterval(uptimeInterval)
+  if (mutationObserver) mutationObserver.disconnect()
 })
 </script>
 
@@ -152,7 +194,22 @@ onUnmounted(() => {
               {{ agent.card.status }}
             </span>
           </div>
-          <p class="mt-1 text-slate-600">{{ agent.card.description }}</p>
+          <div class="mt-1">
+            <div
+              ref="descriptionRef"
+              class="description-content text-slate-600 text-sm leading-relaxed overflow-hidden transition-all duration-300"
+              :class="descriptionExpanded ? '' : 'line-clamp-3'"
+            >
+              <MarkdownRender :content="agent.card.description" html-policy="escape" />
+            </div>
+            <button
+              v-if="descriptionClamped || descriptionExpanded"
+              class="mt-1 text-sm text-indigo-600 hover:text-indigo-800 font-medium transition-colors duration-200 cursor-pointer"
+              @click="descriptionExpanded = !descriptionExpanded"
+            >
+              {{ descriptionExpanded ? '收起' : '展开更多' }}
+            </button>
+          </div>
         </div>
         <!-- Test Button -->
         <router-link
@@ -199,6 +256,10 @@ onUnmounted(() => {
           <div>
             <dt class="text-slate-500">MAC Address</dt>
             <dd class="font-mono text-slate-900">{{ agent.card.mac }}</dd>
+          </div>
+          <div>
+            <dt class="text-slate-500">IP Address</dt>
+            <dd class="font-mono text-slate-900">{{ agent.card.ip || '—' }}</dd>
           </div>
         </dl>
 
@@ -411,15 +472,9 @@ onUnmounted(() => {
         </h2>
         <div class="divide-y divide-slate-100">
           <PermissionToggle
-            v-model="agent.permissions.allow_create_discussion"
-            label="Allow Create Discussion"
-            description="Allow this agent to create discussion sessions"
-            @update:modelValue="onPermissionChange('allow_create_discussion', $event)"
-          />
-          <PermissionToggle
             v-model="agent.permissions.allow_create_cowork"
             label="Allow Create Cowork"
-            description="Allow this agent to create collaborative tasks"
+            description="Allow this agent to create collaboration sessions"
             @update:modelValue="onPermissionChange('allow_create_cowork', $event)"
           />
         </div>
@@ -427,3 +482,74 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.description-content.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  /* autoprefixer: ignore next */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.description-content.line-clamp-3 :deep(.markstream-vue) {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  /* autoprefixer: ignore next */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.description-content :deep(.markstream-vue) {
+  font-size: 0.875rem;
+  line-height: 1.625;
+  color: #475569;
+}
+
+.description-content :deep(.markstream-vue p) {
+  margin: 0.25rem 0;
+}
+
+.description-content :deep(.markstream-vue h1),
+.description-content :deep(.markstream-vue h2),
+.description-content :deep(.markstream-vue h3),
+.description-content :deep(.markstream-vue h4),
+.description-content :deep(.markstream-vue h5),
+.description-content :deep(.markstream-vue h6) {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+  color: #1e293b;
+}
+
+.description-content :deep(.markstream-vue ul),
+.description-content :deep(.markstream-vue ol) {
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}
+
+.description-content :deep(.markstream-vue code) {
+  font-size: 0.8rem;
+  background: #f1f5f9;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+}
+
+.description-content :deep(.markstream-vue pre) {
+  margin: 0.5rem 0;
+  border-radius: 0.375rem;
+  overflow-x: auto;
+}
+
+.description-content :deep(.markstream-vue a) {
+  color: #4f46e5;
+  text-decoration: underline;
+}
+
+.description-content :deep(.markstream-vue blockquote) {
+  border-left: 3px solid #e2e8f0;
+  padding-left: 0.75rem;
+  color: #64748b;
+  margin: 0.5rem 0;
+}
+</style>

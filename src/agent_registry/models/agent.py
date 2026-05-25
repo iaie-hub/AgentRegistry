@@ -58,6 +58,7 @@ class AgentCard(BaseModel):
     # Registry extension fields
     agent_id: str
     mac: str
+    ip: str = ""
     transport: TransportType = "mq"
     endpoint: Optional[str] = None
     status: AgentStatus = "online"

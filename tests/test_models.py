@@ -155,6 +155,29 @@ class TestRegistryEnvelope:
         with pytest.raises(ValidationError):
             RegistryEnvelope(**self._valid_envelope_kwargs(message_type="unknown"))
 
+    def test_session_field_defaults_to_none(self):
+        env = RegistryEnvelope(**self._valid_envelope_kwargs())
+        assert env.session is None
+
+    def test_session_field_accepts_valid_session_key(self):
+        env = RegistryEnvelope(
+            **self._valid_envelope_kwargs(
+                session="agent:agent-001:group:550e8400-e29b-41d4-a716-446655440000"
+            )
+        )
+        assert env.session == "agent:agent-001:group:550e8400-e29b-41d4-a716-446655440000"
+
+    def test_session_field_accepts_null(self):
+        env = RegistryEnvelope(**self._valid_envelope_kwargs(session=None))
+        assert env.session is None
+
+    def test_session_field_round_trip_serialization(self):
+        session_key = "agent:orchestrator:group:abc12345-def6-7890-abcd-ef1234567890"
+        env = RegistryEnvelope(**self._valid_envelope_kwargs(session=session_key))
+        json_bytes = env.model_dump_json().encode()
+        restored = RegistryEnvelope.model_validate_json(json_bytes)
+        assert restored.session == session_key
+
 
 # ---------------------------------------------------------------------------
 # HeartbeatMessage validation

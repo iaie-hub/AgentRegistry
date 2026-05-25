@@ -1,7 +1,7 @@
 """Request/response payload models for all Registry MQ messages.
 
 Defines payloads for: registration, heartbeat, deregistration, discovery,
-events, discussion, cowork, and the HeartbeatMessage convenience model.
+events, cowork, and the HeartbeatMessage convenience model.
 """
 
 from datetime import UTC, datetime
@@ -153,58 +153,24 @@ class AgentEventPayload(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Collaboration - Discussion
-# ---------------------------------------------------------------------------
-
-
-class DiscussionCreatePayload(BaseModel):
-    """registry.discussion.create request payload."""
-
-    topic_name: str
-    description: str
-    tags: list[str] = []
-    max_participants: Optional[int] = None
-    ttl: Optional[int] = None
-
-
-class DiscussionCreateResponse(BaseModel):
-    """registry.discussion.create response payload."""
-
-    success: bool
-    discussion_id: Optional[str] = None
-    topic: Optional[str] = None
-    error: Optional[str] = None
-
-
-class DiscussionGetResponse(BaseModel):
-    """registry.discussion.get / GET /discussions/{id} response payload."""
-
-    success: bool
-    discussion: Optional[dict[str, Any]] = None  # serialized DiscussionRecord
-    error: Optional[str] = None
-
-
-# ---------------------------------------------------------------------------
-# Collaboration - Cowork
+# Collaboration - Cowork (unified: covers both discussion and task modes)
 # ---------------------------------------------------------------------------
 
 
 class CoworkCreatePayload(BaseModel):
     """registry.cowork.create request payload."""
 
-    task_name: str
+    name: str
     description: str
-    required_skills: list[str]
     max_participants: Optional[int] = None
     ttl: Optional[int] = None
-    priority: Literal["low", "normal", "high", "urgent"] = "normal"
 
 
 class CoworkCreateResponse(BaseModel):
     """registry.cowork.create response payload."""
 
     success: bool
-    task_id: Optional[str] = None
+    cowork_id: Optional[str] = None
     topic: Optional[str] = None
     error: Optional[str] = None
 

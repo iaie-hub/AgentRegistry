@@ -167,10 +167,10 @@ class TestHandleRegister:
         assert response.registration_id.startswith("reg-agent-1-")
         assert response.topics is not None
         assigned_id = response.agent_id
-        assert assigned_id.startswith("agent-1-")
+        assert assigned_id == "agent-1"
         assert response.topics.unicast == f"a2a.agent.unicast.{assigned_id}"
         assert response.topics.broadcast == "a2a.agent.broadcast.all"
-        assert response.ttl == 30000
+        assert response.ttl == 180000
 
         # Verify stored
         record = await storage.get_agent(assigned_id)
@@ -235,6 +235,19 @@ class TestHandleRegister:
         ]
         assert len(online_events) == 0
 
+    async def test_registration_conflict_different_mac(
+        self, service: RegistryService
+    ):
+        envelope = _make_register_envelope("agent-1", mac="AA:BB:CC:DD:EE:01")
+        resp1 = await service.handle_register(envelope)
+        assert resp1.success is True
+
+        # Re-register same agent using a different MAC address
+        re_envelope = _make_register_envelope("agent-1", mac="AA:BB:CC:DD:EE:02")
+        resp2 = await service.handle_register(re_envelope)
+        assert resp2.success is False
+        assert resp2.error == "AGENT_ID_CONFLICT"
+
     async def test_reregistration_with_changed_skills_recomputes_group(
         self, service: RegistryService, storage: InMemoryStorage
     ):
@@ -284,7 +297,7 @@ class TestHandleRegister:
     async def test_registration_includes_ttl(self, service: RegistryService):
         envelope = _make_register_envelope("agent-1")
         response = await service.handle_register(envelope)
-        assert response.ttl == 30000
+        assert response.ttl == 180000
 
 
 # ---------------------------------------------------------------------------
@@ -439,13 +452,20 @@ class TestHandleDiscover:
         )
         response = await service.handle_discover(discover_envelope)
         assert response.total == 1
-        assert response.agents[0]["card"]["agent_id"].startswith("agent-1-")
+        assert response.agents[0]["card"]["agent_id"] == "agent-1"
 
     async def test_discover_filter_by_status(self, service: RegistryService):
         await service.handle_register(
             _make_register_envelope("agent-1")
         )
-        # agent-1 is online by default
+        await service.handle_register(
+            _make_register_envelope("agent-2")
+        )
+        # Modify agent-2's status to "busy" in storage
+        record2 = await service._storage.get_agent("agent-2")
+        assert record2 is not None
+        record2.card.status = "busy"
+        await service._storage.put_agent("agent-2", record2)
 
         discover_envelope = RegistryEnvelope(
             source="orchestrator",
@@ -454,7 +474,10 @@ class TestHandleDiscover:
             payload={"filter_status": "online"},
         )
         response = await service.handle_discover(discover_envelope)
-        assert response.total == 1
+        # Both agent-1 (online) and agent-2 (busy) should be returned
+        assert response.total == 2
+        agent_ids = {a["card"]["agent_id"] for a in response.agents}
+        assert agent_ids == {"agent-1", "agent-2"}
 
         # Filter for offline should return nothing
         discover_envelope2 = RegistryEnvelope(
@@ -482,7 +505,7 @@ class TestHandleDiscover:
         )
         response = await service.handle_discover(discover_envelope)
         assert response.total == 1
-        assert response.agents[0]["card"]["agent_id"].startswith("agent-1-")
+        assert response.agents[0]["card"]["agent_id"] == "agent-1"
 
     async def test_discover_includes_total_count(self, service: RegistryService):
         for i in range(5):

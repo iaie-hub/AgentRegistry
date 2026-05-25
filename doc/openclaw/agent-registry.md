@@ -113,9 +113,8 @@ OpenClaw 启动时，插件按以下顺序执行：
 |---|---|
 | Unicast (`a2a.agent.unicast.{agentId}`) | 路由到以 `source` 字段为 key 的 Bound_Agent 会话；不存在则新建 |
 | Multicast (`a2a.agent.group.{groupId}`) | 路由到活跃任务数最少的会话；不存在则新建 |
-| Broadcast — `discussion.created` | 转发给 Collaboration_Arbiter 决策是否加入；同意则订阅 `a2a.discussion.{id}` 并发送 join |
-| Broadcast — `cowork.created` | 转发给 Collaboration_Arbiter 决策是否加入及可提供的 Skills；同意则订阅 `a2a.cowork.{id}` 并发送 join |
-| Discussion / Cowork topic | 路由到与该 topic id 关联的 Bound_Agent 会话 |
+| Broadcast — `cowork.created` | 转发给 Collaboration_Arbiter 决策是否加入；同意则订阅 `a2a.cowork.{id}` 并发送 join |
+| Cowork topic (`a2a.cowork.{coworkId}`) | 路由到与该 cowork id 关联的 Bound_Agent 会话 |
 
 Collaboration_Arbiter 是一个长期存活的单一会话，顺序处理所有广播决策，每条广播最多等待 30 秒。
 
@@ -127,9 +126,8 @@ Collaboration_Arbiter 是一个长期存活的单一会话，顺序处理所有�
 |---|---|
 | 入站消息含非空 `reply_to` | 发布到 `reply_to` subject（优先级最高） |
 | 普通 Unicast 回复 | 发布到 `a2a.agent.unicast.{source}` |
-| Discussion 回复 | 发布到 `a2a.discussion.{discussionId}`，`action` 为 `"message"` |
-| Cowork 进行中回复 | 发布到 `a2a.cowork.{taskId}`，`action` 为 `"progress"` |
-| Cowork 完成回复 | 发布到 `a2a.cowork.{taskId}`，`action` 为 `"complete"` |
+| Cowork 回复 | 发布到 `a2a.cowork.{coworkId}`，`action` 为 `"message"` |
+| Cowork 完成回复 | 发布到 `a2a.cowork.{coworkId}`，`action` 为 `"complete"` |
 
 ---
 
@@ -148,21 +146,21 @@ OpenClaw 停止时，插件按以下顺序清理：
 
 ---
 
-## 触发讨论和协作示例
+## 触发协作示例
 
-大模型在交互过程中，如果遇到复杂问题或需要多方协作，可以通过安装的 `create-discussion` Skill 触发讨论或协作任务。
+大模型在交互过程中，如果遇到复杂问题或需要多方协作，可以通过安装的 `create-discussion` Skill 触发协作。
 
-### 1. 发起多人讨论 (Discussion)
+### 1. 发起多人讨论 (discussion 模式)
 
-当需要召集其他 Agent 共同探讨某个开放式话题时，可以使用以下方式：
+当需要召集其他 Agent 共同探讨某个开放式话题时：
 
 #### 技能触发（大模型直接使用）
 
 ```js
-const result = await runtime.agentRegistry.createDiscussion({
-  topicName: "探讨 mas4s 架构性能优化",
+const result = await runtime.agentRegistry.createCowork({
+  name: "探讨 mas4s 架构性能优化",
   description: "当前在分析多 Agent 协作在高并发下的瓶颈。需要分析是否能通过复用网关 WebSocket 消息通道直接消费 NATS 消息来缓解 AgentRegistry 的推送压力。",
-  tags: ["architecture", "performance", "nats"],
+  mode: "discussion",
   conversation: [
     "User: 协作过程实时显示如果经过 AgentRegistry 持久化再推送，当 agent 数量增加时会成为瓶颈，怎么优化？",
     "Agent: 我建议探讨下是否可以直接在网关层消费 NATS 消息，避免 Registry 的持久化开销。我来召集大家开会讨论一下。"
@@ -170,23 +168,23 @@ const result = await runtime.agentRegistry.createDiscussion({
 });
 
 if (result.ok) {
-  console.log(`讨论创建成功，ID 为: \${result.discussionId}，NATS 主题为: \${result.topic}`);
+  console.log(`协作创建成功，ID 为: \${result.coworkId}，NATS 主题为: \${result.topic}`);
 } else {
-  console.error(`创建讨论失败: \${result.error}`);
+  console.error(`创建协作失败: \${result.error}`);
 }
 ```
 
-### 2. 发起协作任务 (Cowork)
+### 2. 发起协作任务 (task 模式)
 
-当有明确的职责分工，并需要具备特定技能的 Agent 加入协作时，可以使用以下方式：
+当有明确的职责分工，并需要具备特定技能的 Agent 加入协作时：
 
 #### 技能触发（大模型直接使用）
 
 ```js
 const result = await runtime.agentRegistry.createCowork({
-  taskName: "Mas4s Web UI 面板前端组件开发",
-  description: "需要开发一个 discussion-panel 组件，用于实时渲染由网关转推的 NATS 协作讨论消息，并集成到应用的主导航中。",
-  requiredSkills: ["vue3", "typescript", "tailwindcss"],
+  name: "Mas4s Web UI 面板前端组件开发",
+  description: "需要开发一个 cowork-panel 组件，用于实时渲染由网关转推的 NATS 协作消息，并集成到应用的主导航中。需要 Vue3、TypeScript、TailwindCSS 相关技能。",
+  mode: "task",
   conversation: [
     "User: 前端实时面板还没做，能不能开发一下？",
     "Agent: 没问题，这需要 Vue3 和前端开发相关的技能，我发布一个协作任务招募其他专业 Agent 共同开发。"
@@ -194,7 +192,7 @@ const result = await runtime.agentRegistry.createCowork({
 });
 
 if (result.ok) {
-  console.log(`协作任务创建成功，ID 为: \${result.taskId}，NATS 主题为: \${result.topic}`);
+  console.log(`协作任务创建成功，ID 为: \${result.coworkId}，NATS 主题为: \${result.topic}`);
 } else {
   console.error(`创建协作任务失败: \${result.error}`);
 }

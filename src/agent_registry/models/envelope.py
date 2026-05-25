@@ -25,6 +25,10 @@ class RegistryEnvelope(BaseModel):
                       - "req": Agent → Registry request (including fire-and-forget).
                       - "res": Registry → Agent response.
                       - "event": Registry-initiated broadcast with no associated request.
+        session:      Sender's current session key. Format:
+                      ``agent:{agentId}:group:{sessionUuid}``.
+                      Used for multi-session parallel collaboration routing.
+                      None when sent by Registry or by agents without session context.
         reply_to:     Temporary inbox subject for the reply. Set only on "req"
                       messages that expect a response; None on "res" and "event".
     """
@@ -34,6 +38,7 @@ class RegistryEnvelope(BaseModel):
     message_type: Literal["req", "res", "event"] = "req"
     timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))
     source: str
+    session: Optional[str] = None
     seq: int = Field(default=0)
     action: str
     resource_type: str

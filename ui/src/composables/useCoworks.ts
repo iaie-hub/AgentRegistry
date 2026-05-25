@@ -51,7 +51,7 @@ export function useCoworks() {
   }
 }
 
-export function useCowork(taskId: string) {
+export function useCowork(coworkId: string) {
   const cowork = ref<CoworkRecord | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -60,7 +60,7 @@ export function useCowork(taskId: string) {
     loading.value = true
     error.value = null
     try {
-      cowork.value = await fetchCowork(taskId)
+      cowork.value = await fetchCowork(coworkId)
     } catch (e: any) {
       error.value = e.message || 'Cowork not found'
     } finally {
