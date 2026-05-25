@@ -176,6 +176,8 @@ class RegistryService:
 
     async def _on_discover(self, msg) -> None:
         """Handle incoming discovery messages from NATS."""
+        import time
+        perf_start = time.monotonic()
         envelope: RegistryEnvelope | None = None
         try:
             envelope = RegistryEnvelope.model_validate_json(msg.data)
@@ -201,10 +203,27 @@ class RegistryService:
         )
         reply_to = self._get_reply_subject(msg, envelope) if envelope else None
         if reply_to:
+            perf_before_publish = time.monotonic()
             logger.debug("Sending discover response to reply_to='%s' total=%d", reply_to, response.total)
             await self._mq.publish(
                 reply_to, response_envelope.model_dump_json().encode()
             )
+            perf_end = time.monotonic()
+            total_ms = (perf_end - perf_start) * 1000
+            if total_ms > 100:
+                logger.warning(
+                    "[perf:discover] slow discover: total=%.1fms query=%.1fms serialize+publish=%.1fms total_agents=%d source=%s",
+                    total_ms,
+                    (perf_before_publish - perf_start) * 1000,
+                    (perf_end - perf_before_publish) * 1000,
+                    response.total,
+                    envelope.source if envelope else "unknown",
+                )
+            else:
+                logger.info(
+                    "[perf:discover] discover complete: total=%.1fms total_agents=%d source=%s",
+                    total_ms, response.total, envelope.source if envelope else "unknown",
+                )
         else:
             logger.debug("No reply_to for discover request, response not sent")
 
