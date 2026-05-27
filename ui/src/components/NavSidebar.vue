@@ -5,7 +5,7 @@ import { useAuth } from '@/composables/useAuth'
 
 const route = useRoute()
 const router = useRouter()
-const { hasRole, logout } = useAuth()
+const { hasRole, logout, currentUser } = useAuth()
 
 async function handleLogout() {
   await logout()
@@ -100,17 +100,39 @@ function navigate(item: NavItem) {
       </button>
     </nav>
 
-    <!-- Logout area -->
-    <div class="p-2 border-t border-slate-700 mt-auto">
+    <!-- Fused User profile & Logout area -->
+    <div class="p-3 border-t border-slate-800 mt-auto flex items-center justify-center lg:justify-between gap-2 min-h-[56px]">
+      <!-- Left side: Avatar + User Info (Only shown side by side when expanded) -->
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- Avatar circle with user's initial (acts as logout on hover when collapsed) -->
+        <button
+          @click="handleLogout"
+          class="lg:pointer-events-none w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0 cursor-pointer lg:cursor-default relative group"
+          title="Logout"
+        >
+          <!-- User initial -->
+          <span class="group-hover:hidden lg:group-hover:inline">{{ currentUser?.username?.charAt(0).toUpperCase() || 'U' }}</span>
+          <!-- Logout icon on hover (only when collapsed) -->
+          <svg class="hidden group-hover:block lg:group-hover:hidden w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+          </svg>
+        </button>
+        <!-- Username and role details (only shown when expanded) -->
+        <div class="hidden lg:flex flex-col min-w-0">
+          <span class="text-xs font-semibold text-white truncate w-24">{{ currentUser?.username }}</span>
+          <span class="text-[10px] text-slate-400 font-medium capitalize">{{ currentUser?.role }}</span>
+        </div>
+      </div>
+      
+      <!-- Right side: Logout Button (only shown when expanded) -->
       <button
         @click="handleLogout"
-        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors duration-150 cursor-pointer"
+        class="hidden lg:flex w-10 h-10 rounded-lg items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-950/30 transition-colors duration-150 cursor-pointer flex-shrink-0"
         title="Logout"
       >
-        <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
         </svg>
-        <span class="hidden lg:block truncate">Logout</span>
       </button>
     </div>
   </aside>

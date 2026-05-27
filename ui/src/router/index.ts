@@ -21,7 +21,6 @@ const routes = [
     path: '/users',
     name: 'users',
     component: () => import('../views/UserListView.vue'),
-    meta: { requiresAdmin: true },
   },
 ]
 

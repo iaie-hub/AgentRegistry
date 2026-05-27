@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import type { UserPublic, UserRole, ApprovalStatus, AccountStatus } from '@/types/auth'
 import { useUsers } from '@/composables/useUsers'
 import { useAuth } from '@/composables/useAuth'
 
-const { hasRole } = useAuth()
+const router = useRouter()
+const { hasRole, currentUser, logout } = useAuth()
 const isAdmin = computed(() => hasRole('admin'))
 
 const {
@@ -32,8 +34,11 @@ const confirmPassword = ref('')
 const showPassword = ref(false)
 const confirmDelete = ref(false)
 
-onMounted(() => {
-  fetchUsers()
+onMounted(async () => {
+  await fetchUsers()
+  if (users.value.length > 0 && !selectedUser.value) {
+    selectUser(users.value[0])
+  }
 })
 
 // ---------------------------------------------------------------------------
@@ -98,8 +103,14 @@ async function submitResetPassword() {
   if (newPassword.value !== confirmPassword.value) return
   await resetUserPassword(selectedUser.value.id, newPassword.value)
   showResetModal.value = false
+  const targetId = selectedUser.value.id
   newPassword.value = ''
   confirmPassword.value = ''
+  
+  if (currentUser.value && targetId === currentUser.value.sub) {
+    await logout()
+    router.push('/login')
+  }
 }
 
 // Delete flow
