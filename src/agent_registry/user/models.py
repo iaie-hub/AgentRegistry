@@ -40,6 +40,7 @@ class UserPublic(BaseModel):
     account_status: AccountStatus
     created_at: datetime
     updated_at: datetime
+    is_online: Optional[bool] = None
 
 
 class UserCreate(BaseModel):

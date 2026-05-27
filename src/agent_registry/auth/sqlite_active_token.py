@@ -37,10 +37,16 @@ class SqliteActiveTokenRepository:
                     jti TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    last_active_at TEXT NOT NULL
+                    last_active_at TEXT NOT NULL,
+                    ip_address TEXT
                 )
                 """
             )
+            # Add ip_address column if it does not exist (migration helper)
+            cursor = await db.execute("PRAGMA table_info(active_tokens)")
+            columns = await cursor.fetchall()
+            if not any(col[1] == "ip_address" for col in columns):
+                await db.execute("ALTER TABLE active_tokens ADD COLUMN ip_address TEXT")
             await db.commit()
 
             # Rebuild memory state from DB
@@ -56,7 +62,7 @@ class SqliteActiveTokenRepository:
             # Sync the reset times back to DB so online state isn't lost
             await self.sync_to_db()
 
-    async def add_token(self, jti: str, user_id: str) -> None:
+    async def add_token(self, jti: str, user_id: str, ip_address: str | None = None) -> None:
         """Register a new token as active (in memory and DB)."""
         now = datetime.now(timezone.utc).isoformat()
         
@@ -66,10 +72,10 @@ class SqliteActiveTokenRepository:
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute(
                 """
-                INSERT OR REPLACE INTO active_tokens (jti, user_id, created_at, last_active_at)
-                VALUES (?, ?, ?, ?)
+                INSERT OR REPLACE INTO active_tokens (jti, user_id, created_at, last_active_at, ip_address)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (jti, user_id, now, now),
+                (jti, user_id, now, now, ip_address),
             )
             await db.commit()
 
@@ -168,3 +174,24 @@ class SqliteActiveTokenRepository:
             logger.info("token_sync_task_cancelled")
             # The sync_to_db is handled on shutdown externally
             raise
+
+    async def get_sessions_by_user(self, user_id: str) -> list[dict]:
+        """Get all active sessions for a given user from the DB."""
+        await self.cleanup_expired(window_minutes=30)
+        
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT jti, created_at, last_active_at, ip_address FROM active_tokens WHERE user_id = ? ORDER BY created_at DESC",
+                (user_id,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+                return [dict(row) for row in rows]
+
+    async def get_online_user_ids(self) -> set[str]:
+        """Get the set of all user IDs that currently have active sessions."""
+        await self.cleanup_expired(window_minutes=30)
+        async with aiosqlite.connect(self._db_path) as db:
+            async with db.execute("SELECT DISTINCT user_id FROM active_tokens") as cursor:
+                rows = await cursor.fetchall()
+                return {row[0] for row in rows}

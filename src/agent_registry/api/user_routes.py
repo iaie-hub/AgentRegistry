@@ -94,6 +94,22 @@ class DeleteResponse(BaseModel):
     message: str = "User deleted successfully"
 
 
+class SessionInfo(BaseModel):
+    """Active session information."""
+
+    jti: str
+    created_at: str
+    last_active_at: str
+    ip_address: Optional[str] = None
+
+
+class SessionsResponse(BaseModel):
+    """Response containing a list of user active sessions."""
+
+    success: bool = True
+    sessions: list[SessionInfo]
+
+
 class AuditLogResponse(BaseModel):
     """Response for audit log retrieval."""
 
@@ -140,6 +156,9 @@ async def list_users(
         limit: Maximum records to return (default 20).
         approval_status: Optional filter ('pending', 'approved', 'rejected').
     """
+    active_token_repo = request.app.state.active_token_repo
+    online_user_ids = await active_token_repo.get_online_user_ids() if active_token_repo else set()
+
     if current_user.role != "admin":
         return UserListResponse(
             users=[
@@ -150,7 +169,8 @@ async def list_users(
                     account_status=current_user.account_status,
                     approval_status=current_user.approval_status,
                     created_at=current_user.created_at,
-                    updated_at=current_user.updated_at
+                    updated_at=current_user.updated_at,
+                    is_online=current_user.id in online_user_ids
                 )
             ],
             total=1,
@@ -166,6 +186,9 @@ async def list_users(
     users, total = await service.list_users(
         offset=offset, limit=limit, filter=user_filter
     )
+
+    for u in users:
+        u.is_online = u.id in online_user_ids
 
     return UserListResponse(
         users=users,
@@ -406,3 +429,78 @@ async def get_user_audit_logs(
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("/{user_id}/sessions", response_model=SessionsResponse)
+async def get_user_sessions(
+    request: Request,
+    user_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get active login sessions for a user."""
+    if current_user.role != "admin" and current_user.id != user_id:
+        from agent_registry.auth.exceptions import AuthError
+        raise AuthError(403, "FORBIDDEN", "Forbidden")
+
+    active_token_repo = request.app.state.active_token_repo
+    if not active_token_repo:
+        return SessionsResponse(sessions=[])
+
+    sessions = await active_token_repo.get_sessions_by_user(user_id)
+    return SessionsResponse(
+        sessions=[
+            SessionInfo(
+                jti=s["jti"],
+                created_at=s["created_at"],
+                last_active_at=s["last_active_at"],
+                ip_address=s.get("ip_address"),
+            )
+            for s in sessions
+        ]
+    )
+
+
+@router.delete("/{user_id}/sessions/{jti}", response_model=DeleteResponse)
+async def force_logout_session(
+    request: Request,
+    user_id: str,
+    jti: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Force logout a specific active session."""
+    if current_user.role != "admin" and current_user.id != user_id:
+        from agent_registry.auth.exceptions import AuthError
+        raise AuthError(403, "FORBIDDEN", "Forbidden")
+
+    active_token_repo = request.app.state.active_token_repo
+    if active_token_repo:
+        sessions = await active_token_repo.get_sessions_by_user(user_id)
+        session_ip = None
+        for s in sessions:
+            if s["jti"] == jti:
+                session_ip = s.get("ip_address")
+                break
+
+        await active_token_repo.remove_token(jti)
+
+        # Record audit log
+        audit_repo = request.app.state.audit_repo
+        user_repo = request.app.state.user_repo
+        target_username = "unknown"
+        if user_repo:
+            target_user = await user_repo.get_by_id(user_id)
+            if target_user:
+                target_username = target_user.username
+
+        if audit_repo:
+            await audit_repo.append(
+                AuditEntry(
+                    actor_user_id=current_user.id,
+                    target_user_id=user_id,
+                    action_type="forced_logout",
+                    action_detail=f"Forced logout of session {jti} for user '{target_username}' (IP: {session_ip or 'unknown'})",
+                    source_ip=_get_client_ip(request),
+                )
+            )
+
+    return DeleteResponse(message="Session logged out successfully")

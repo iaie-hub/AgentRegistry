@@ -223,7 +223,7 @@ class AuthService:
         # Issue JWT and register active token
         token = create_token(user)
         claims = decode_token(token)
-        await self._active_token_repo.add_token(claims.jti, user.id)
+        await self._active_token_repo.add_token(claims.jti, user.id, source_ip)
 
         # Record audit log
         await self._audit_repo.append(

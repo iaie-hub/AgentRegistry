@@ -1,5 +1,5 @@
 import { api } from './auth'
-import type { UserPublic, AuditEntry, UserRole, ApprovalStatus } from '../types/auth'
+import type { UserPublic, AuditEntry, UserRole, ApprovalStatus, SessionInfo } from '../types/auth'
 
 // ---------------------------------------------------------------------------
 // Response types
@@ -106,5 +106,20 @@ export async function getUserAuditLogs(
   params?: { offset?: number; limit?: number }
 ): Promise<AuditLogsResponse> {
   const { data } = await api.get<AuditLogsResponse>(`/users/${userId}/audit-logs`, { params })
+  return data
+}
+
+export interface SessionsListResponse {
+  success: boolean
+  sessions: SessionInfo[]
+}
+
+export async function getUserSessions(userId: string): Promise<SessionsListResponse> {
+  const { data } = await api.get<SessionsListResponse>(`/users/${userId}/sessions`)
+  return data
+}
+
+export async function deleteUserSession(userId: string, jti: string): Promise<DeleteUserResponse> {
+  const { data } = await api.delete<DeleteUserResponse>(`/users/${userId}/sessions/${jti}`)
   return data
 }

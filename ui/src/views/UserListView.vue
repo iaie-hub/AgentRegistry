@@ -17,6 +17,7 @@ const {
   loading,
   error,
   filter,
+  sessions,
   fetchUsers,
   selectUser,
   approveUser,
@@ -26,6 +27,7 @@ const {
   resetUserPassword,
   removeUser,
   setFilter,
+  forceLogout,
 } = useUsers()
 
 const showResetModal = ref(false)
@@ -127,10 +129,17 @@ async function handleDelete() {
 function cancelDelete() {
   confirmDelete.value = false
 }
+
+async function handleForceLogout(jti: string) {
+  if (!selectedUser.value) return
+  if (confirm('Are you sure you want to log out this session?')) {
+    await forceLogout(selectedUser.value.id, jti)
+  }
+}
 </script>
 
 <template>
-  <div class="flex h-full gap-4">
+  <div class="flex h-[calc(100vh-6.5rem)] gap-4">
     <!-- Left Panel: User List (~1/3 width) -->
     <div class="w-1/3 min-w-[280px] flex flex-col rounded-lg border border-slate-200 bg-white overflow-hidden">
       <!-- Header -->
@@ -214,8 +223,9 @@ function cancelDelete() {
             ]"
           >
             <!-- Avatar -->
-            <div :class="['flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-semibold', avatarBgClass(user.role)]">
+            <div :class="['flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-semibold relative', avatarBgClass(user.role)]">
               {{ user.username.charAt(0).toUpperCase() }}
+              <span v-if="user.is_online" class="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" title="Online"></span>
             </div>
 
             <!-- Info -->
@@ -404,6 +414,39 @@ function cancelDelete() {
                   </button>
                 </template>
               </template>
+            </div>
+          </div>
+
+          <!-- Online Sessions -->
+          <div v-if="selectedUser.approval_status === 'approved' && selectedUser.account_status === 'active'">
+            <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Online Sessions ({{ sessions.length }})</h4>
+            <div v-if="sessions.length === 0" class="text-xs text-slate-400 bg-slate-50 border border-slate-100 rounded-md p-3">No active sessions</div>
+            <div v-else class="border border-slate-200 rounded-lg overflow-hidden">
+              <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50">
+                  <tr>
+                    <th scope="col" class="px-3 py-2 text-left font-medium text-slate-500">IP Address</th>
+                    <th scope="col" class="px-3 py-2 text-left font-medium text-slate-500">Login Time</th>
+                    <th scope="col" class="px-3 py-2 text-left font-medium text-slate-500">Last Active</th>
+                    <th scope="col" v-if="isAdmin" class="px-3 py-2 text-right font-medium text-slate-500">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 bg-white">
+                  <tr v-for="session in sessions" :key="session.jti">
+                    <td class="px-3 py-2 text-slate-900 font-mono">{{ session.ip_address || 'unknown' }}</td>
+                    <td class="px-3 py-2 text-slate-500">{{ formatDate(session.created_at) }}</td>
+                    <td class="px-3 py-2 text-slate-500">{{ formatDate(session.last_active_at) }}</td>
+                    <td v-if="isAdmin" class="px-3 py-2 text-right">
+                      <button
+                        @click="handleForceLogout(session.jti)"
+                        class="rounded bg-red-50 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-100 hover:text-red-700 transition-colors cursor-pointer"
+                      >
+                        logout
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
 

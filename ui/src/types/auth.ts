@@ -10,6 +10,14 @@ export interface UserPublic {
   account_status: AccountStatus
   created_at: string
   updated_at: string
+  is_online?: boolean
+}
+
+export interface SessionInfo {
+  jti: string
+  created_at: string
+  last_active_at: string
+  ip_address: string | null
 }
 
 export interface TokenClaims {

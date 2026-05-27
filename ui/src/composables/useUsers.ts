@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue'
-import type { UserPublic, AuditEntry, ApprovalStatus } from '@/types/auth'
+import type { UserPublic, AuditEntry, ApprovalStatus, SessionInfo } from '@/types/auth'
 import {
   listUsers,
   approveUser as apiApprove,
@@ -9,6 +9,8 @@ import {
   resetPassword as apiResetPassword,
   deleteUser as apiDelete,
   getUserAuditLogs,
+  getUserSessions,
+  deleteUserSession,
 } from '@/api/users'
 
 export function useUsers() {
@@ -19,6 +21,7 @@ export function useUsers() {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const filter = ref<ApprovalStatus | 'all'>('all')
+  const sessions = ref<SessionInfo[]>([])
 
   async function fetchUsers() {
     loading.value = true
@@ -37,7 +40,39 @@ export function useUsers() {
 
   async function selectUser(user: UserPublic) {
     selectedUser.value = user
-    await fetchAuditLogs(user.id)
+    await Promise.all([
+      fetchAuditLogs(user.id),
+      fetchUserSessions(user.id),
+    ])
+  }
+
+  async function fetchUserSessions(userId: string) {
+    try {
+      const res = await getUserSessions(userId)
+      sessions.value = res.sessions
+    } catch {
+      sessions.value = []
+    }
+  }
+
+  async function forceLogout(userId: string, jti: string) {
+    error.value = null
+    try {
+      await deleteUserSession(userId, jti)
+      await Promise.all([
+        fetchUserSessions(userId),
+        fetchAuditLogs(userId)
+      ])
+      // Update is_online in list if no sessions left
+      if (sessions.value.length === 0) {
+        const idx = users.value.findIndex(u => u.id === userId)
+        if (idx !== -1) {
+          users.value[idx].is_online = false
+        }
+      }
+    } catch (e: any) {
+      error.value = e.message || 'Failed to force logout session'
+    }
   }
 
   async function fetchAuditLogs(userId: string) {
@@ -162,5 +197,8 @@ export function useUsers() {
     resetUserPassword,
     removeUser,
     setFilter,
+    sessions,
+    fetchUserSessions,
+    forceLogout,
   }
 }
