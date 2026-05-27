@@ -49,6 +49,8 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     app.state.user_repo = None
     app.state.active_token_repo = None
     app.state.audit_repo = None
+    app.state.api_key_repo = None
+    app.state.auth_cache = None
 
     # ─── Lifecycle events: initialize and tear down repositories ───
 
@@ -57,13 +59,15 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
         """Initialize SQLite repositories on application startup.
 
         Two databases are used:
-        - registry.db (REGISTRY_DB_PATH): business data (users)
+        - registry.db (REGISTRY_DB_PATH): business data (users, api_keys)
         - registry_log.db (REGISTRY_LOG_DB_PATH): logs and ephemeral data
           (login_attempts, token_blocklist, audit_logs)
         """
         from agent_registry.audit.sqlite_repository import SqliteAuditLogRepository
         from agent_registry.auth.sqlite_active_token import SqliteActiveTokenRepository
         from agent_registry.user.sqlite_repository import SqliteUserRepository
+        from agent_registry.auth.api_key_repository import SqliteApiKeyRepository
+        from agent_registry.auth.cache import AuthCache
 
         registry_db = os.environ.get("REGISTRY_DB_PATH", "data/registry.db")
         log_db = os.environ.get("REGISTRY_LOG_DB_PATH", "data/registry_log.db")
@@ -83,6 +87,22 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
         active_token_repo = SqliteActiveTokenRepository(log_db)
         await active_token_repo.initialize()
         app.state.active_token_repo = active_token_repo
+
+        # Initialize unified AuthCache
+        auth_cache = AuthCache()
+        # Share token memory structure to keep background sync and sliding window clean
+        auth_cache._memory_tokens = active_token_repo._memory_tokens
+        app.state.auth_cache = auth_cache
+
+        # Business data: api_keys
+        api_key_repo = SqliteApiKeyRepository(registry_db)
+        await api_key_repo.initialize()
+        app.state.api_key_repo = api_key_repo
+
+        # Load active API keys from DB into cache
+        active_keys = await api_key_repo.get_all_active_keys()
+        for key in active_keys:
+            await auth_cache.add_api_key(key["key_value"], key["user_id"])
 
         import asyncio
         app.state.token_sync_task = asyncio.create_task(active_token_repo.run_periodic_tasks())
@@ -189,10 +209,12 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     from agent_registry.api.routes import router
     from agent_registry.api.auth_routes import router as auth_router
     from agent_registry.api.user_routes import router as user_router
+    from agent_registry.api.api_key_routes import router as api_key_router
 
     app.include_router(router, prefix=config.prefix)
     app.include_router(auth_router)
     app.include_router(user_router)
+    app.include_router(api_key_router)
 
     # ─── Serve Vue frontend static files if ui/dist exists ───
 

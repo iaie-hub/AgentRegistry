@@ -2,23 +2,47 @@
 
 ## 1. RESTful API 定义
 
-REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读取 Registry 内存存储。所有 API 遵循统一前缀 `/api/v1/`。
+REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读取 Registry 内存存储/SQLite 数据库。所有 API 遵循统一前缀 `/api/v1/`。
 
 ### 1.1 API 总览
 
-| 方法 | 路径 | 说明 | 后端实现 |
-|------|------|------|---------|
-| POST | `/api/v1/agents/register` | Agent 注册 | MQ `registry.agent.register` |
-| POST | `/api/v1/agents/heartbeat` | Agent 心跳 | MQ `registry.agent.heartbeat` |
-| POST | `/api/v1/agents/deregister` | Agent 注销 | MQ `registry.agent.deregister` |
-| GET | `/api/v1/agents` | 查询 Agent 列表（支持分页） | 直接读取存储 |
-| GET | `/api/v1/agents/{agent_id}` | 查询单个 Agent | 直接读取存储 |
-| PATCH | `/api/v1/agents/{agent_id}/permissions` | 更新 Agent 协作权限 | 直接写入存储 |
-| POST | `/api/v1/messages/send` | 向指定 Topic 发送消息 | MQ Publish |
-| GET | `/api/v1/discussions` | 查询所有讨论组（支持分页） | 直接读取存储 |
-| GET | `/api/v1/discussions/{discussion_id}` | 查询单个讨论组（含参与者） | 直接读取存储 |
-| GET | `/api/v1/coworks` | 查询所有协作任务（支持分页） | 直接读取存储 |
-| GET | `/api/v1/coworks/{task_id}` | 查询单个协作任务（含参与者） | 直接读取存储 |
+| HTTP 方法 | 请求路径 | 功能描述 | 核心实现与权限限制 |
+| :--- | :--- | :--- | :--- |
+| **Auth 认证** | | | |
+| GET | `/api/v1/auth/init-status` | 查询系统初始化状态 | 公共接口。读取数据库检测用户数量是否为 0 |
+| POST | `/api/v1/auth/init` | 初始化创建 Admin 账号 | 公共接口。若已有用户则报错 `INIT_ALREADY_DONE` |
+| POST | `/api/v1/auth/login` | 用户登录并返回 JWT | 公共接口。数据库身份验证，生成 Token 并加入活跃会话 |
+| POST | `/api/v1/auth/register` | 用户自助注册（viewer 角色，待审批） | 公共接口。写入数据库与审计日志 |
+| POST | `/api/v1/auth/logout` | 用户退出登录 | 需认证。从活动 Token 列表中删除并加入黑名单 |
+| POST | `/api/v1/auth/change-password` | 用户修改自身密码 | 需认证。更新数据库密码，并使该用户的所有 Token 均失效 |
+| **User 用户管理** | | | |
+| GET | `/api/v1/users` | 查询用户列表 | 需认证。管理员返回所有用户，非管理员仅返回自身记录 |
+| POST | `/api/v1/users` | 创建新用户 | **仅限 Admin 角色**。创建的用户默认已审批 |
+| GET | `/api/v1/users/{user_id}` | 获取指定用户详情 | 需认证。仅限管理员或用户自身 |
+| PUT | `/api/v1/users/{user_id}/role` | 更新用户角色 | **仅限 Admin 角色**。可分配 admin/operator/viewer 角色 |
+| PUT | `/api/v1/users/{user_id}/approval` | 审批或拒绝用户注册 | **仅限 Admin 角色**。更新 `approval_status` (approved/rejected) |
+| PUT | `/api/v1/users/{user_id}/status` | 激活或挂起用户账号 | **仅限 Admin 角色**。更新 `account_status` (active/suspended)。防止挂起自身或最后一名 admin |
+| POST | `/api/v1/users/{user_id}/reset-password` | 重置用户密码 | 需认证。管理员重置任意用户，或用户自身重置。使所有 Token 均失效 |
+| DELETE | `/api/v1/users/{user_id}` | 删除用户 | **仅限 Admin 角色**。防止删除自身或最后一名 admin |
+| GET | `/api/v1/users/{user_id}/audit-logs` | 获取用户的审计日志 | 需认证。仅限管理员或用户自身。返回与该用户相关的日志列表 |
+| GET | `/api/v1/users/{user_id}/sessions` | 获取用户的活跃登录会话列表 | 需认证。仅限管理员或用户自身 |
+| DELETE | `/api/v1/users/{user_id}/sessions/{jti}` | 强制注销用户的指定登录会话 | 需认证。仅限管理员或用户自身 |
+| **API Key 管理** | | | |
+| GET | `/api/v1/api-keys` | 查询 API Key 列表 | 需认证（**仅支持 Token 验证，不支持 Key 自调用**）。密钥脱敏展示 |
+| POST | `/api/v1/api-keys` | 创建 API Key | 需认证（**仅支持 Token 验证，不支持 Key 自调用**）。明文返回一次密钥 |
+| POST | `/api/v1/api-keys/{key_id}/reset` | 重置 API Key 密钥值 | 需认证（**仅支持 Token 验证，不支持 Key 自调用**）。明文返回一次新密钥 |
+| DELETE | `/api/v1/api-keys/{key_id}` | 删除并失效 API Key | 需认证（**仅支持 Token 验证，不支持 Key 自调用**） |
+| **Agent 与协作** | | | |
+| POST | `/api/v1/agents/register` | Agent 注册与更新能力 | 需认证（支持 Token 或 API Key 认证）。需要连接 MQ 转发注册消息 |
+| POST | `/api/v1/agents/heartbeat` | Agent 心跳上报维持状态 | 需认证。Fire-and-forget，始终返回 `{"success": true}` |
+| POST | `/api/v1/agents/deregister` | Agent 主动注销 | 需认证。释放 Topic 资源 |
+| GET | `/api/v1/agents` | 发现已注册的 Agent 列表 | 需认证。支持过滤（skills/status/mac）与分页，直读内存，MQ 断开亦可用 |
+| GET | `/api/v1/agents/{agent_id}` | 查询单个 Agent 详情 | 需认证。返回完整 `AgentRecord` |
+| PATCH | `/api/v1/agents/{agent_id}/permissions` | 动态更新 Agent 协作权限 | 需认证。无需重新注册即可更新协作开关 |
+| POST | `/api/v1/messages/send` | 发布消息到指定 Topic | 需认证。向一个或多个 a2a Topic 发布消息（Fire-and-Forget） |
+| GET | `/api/v1/coworks` | 查询活跃的协作任务列表 | 需认证。支持分页，包含参与者详情 |
+| GET | `/api/v1/coworks/{cowork_id}` | 查询指定协作任务详情 | 需认证 |
+| POST | `/api/v1/coworks` | 通过 HTTP 触发创建协作任务 | 需认证。直接复用 `CollaborationManager` 业务逻辑 |
 
 ---
 
@@ -204,60 +228,9 @@ Agent 主动注销，释放 Topic 资源。
 
 ---
 
-### 1.8 协作查询 API
+### 1.8 协作查询与创建 API
 
-协作查询端点直接读取 Registry 内存存储，无 MQ 往返，响应延迟极低。
-
-#### 查询所有讨论组
-
-**`GET /api/v1/discussions`**
-
-返回所有活跃讨论组，包含参与者列表。支持分页。
-
-**Query Parameters:**
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `page` | integer | `1` | 页码，从 1 开始 |
-| `page_size` | integer | `20` | 每页条数，最大 `100` |
-
-**Response 200:**
-
-```json
-{
-  "discussions": [
-    {
-      "discussion_id": "disc-a1b2c3d4",
-      "topic": "a2a.discussion.disc-a1b2c3d4",
-      "creator_id": "agent-001",
-      "topic_name": "模型部署策略",
-      "description": "讨论蓝绿部署与金丝雀发布的适用场景",
-      "tags": ["deployment", "strategy"],
-      "created_at": "2026-05-15T10:00:00Z",
-      "participants": [
-        { "agent_id": "agent-001", "joined_at": "2026-05-15T10:00:00Z" },
-        { "agent_id": "agent-002", "joined_at": "2026-05-15T10:01:30Z" }
-      ]
-    }
-  ],
-  "count": 1,
-  "total": 8,
-  "page": 1,
-  "page_size": 20
-}
-```
-
-#### 查询单个讨论组
-
-**`GET /api/v1/discussions/{discussion_id}`**
-
-返回指定讨论组的完整记录，含参与者列表及加入时间。
-
-**Response 404:**
-
-```json
-{ "success": false, "error": "Discussion 'disc-xxx' not found", "code": "NOT_FOUND" }
-```
+协作（Cowork）任务可以直接读取 Registry 内存存储进行查询（无 MQ 往返，响应延迟极低），同时也可以通过 HTTP POST 进行直接创建。
 
 #### 查询所有协作任务
 
@@ -298,9 +271,9 @@ Agent 主动注销，释放 Topic 资源。
 }
 ```
 
-#### 查询单个协作任务
+#### 查询单个协作任务详情
 
-**`GET /api/v1/coworks/{task_id}`**
+**`GET /api/v1/coworks/{cowork_id}`**
 
 返回指定协作任务的完整记录，含参与者列表及加入时间。
 
@@ -310,9 +283,344 @@ Agent 主动注销，释放 Topic 资源。
 { "success": false, "error": "Cowork 'task-xxx' not found", "code": "NOT_FOUND" }
 ```
 
+#### HTTP 触发创建协作任务
+
+**`POST /api/v1/coworks`**
+
+允许通过 HTTP (Web UI) 直接创建一个新的协作任务。直接复用 `CollaborationManager` 核心业务逻辑。
+
+**Request Body:**
+
+```json
+{
+  "agent_id": "agent-001",
+  "name": "全栈部署协作任务",
+  "description": "协作进行模型全栈部署",
+  "conversation": ["第一条初始化指令", "第二条测试环境检查"]
+}
+```
+
+**Response 200:**
+
+```json
+{
+  "success": true,
+  "cowork_id": "task-e5f6a7b8",
+  "topic": "a2a.cowork.task-e5f6a7b8"
+}
+```
+
 ---
 
-### 1.9 通用错误响应格式
+### 1.9 API Key 管理 API
+
+API Key 用于支持外部客户端、remote clients 或 HTTP 代理接口的免登录身份验证。
+
+> [!IMPORTANT]
+> **身份验证规则：**
+> API Key 管理接口仅支持传统的 JWT Token 认证，不允许使用 API Key 自行调用。如果通过 API Key 调用此类管理接口，后端将返回 `403 Forbidden`。
+
+#### 查询 API Key 列表
+
+**`GET /api/v1/api-keys`**
+
+返回当前登录用户拥有的所有 API Key。出于安全考虑，密钥值会被部分脱敏展示（仅展示前 8 位和后 8 位，格式为 `api-ar-xxxx...yyyy`）。
+
+**Response 200:**
+
+```json
+{
+  "success": true,
+  "keys": [
+    {
+      "id": "7a8b9c0d-1234-5678-abcd-ef0123456789",
+      "name": "Production Key",
+      "key_masked": "api-ar-m...y-12",
+      "created_at": "2026-05-27T13:30:00Z",
+      "last_used_at": "2026-05-27T14:05:30Z"
+    }
+  ]
+}
+```
+
+#### 创建 API Key
+
+**`POST /api/v1/api-keys`**
+
+创建一个包含自定义显示名称的新 API Key。自动在后端生成 64 位唯一密钥值并更新内存 Auth 缓存。
+
+**Request Body:**
+
+```json
+{
+  "name": "Development Integration Key"
+}
+```
+
+**Response 201 (仅在此处返回唯一一次明文密钥 `key_value`，以便用户复制):**
+
+```json
+{
+  "success": true,
+  "key": {
+    "id": "3c4d5e6f-7890-abcd-1234-56789abcdef0",
+    "name": "Development Integration Key",
+    "key_value": "api-ar-my-secret-key-1234567890-test-val-length-sixtyfour-key-12",
+    "created_at": "2026-05-27T14:10:00Z",
+    "last_used_at": null
+  }
+}
+```
+
+#### 重置 API Key
+
+**`POST /api/v1/api-keys/{key_id}/reset`**
+
+注销指定 API Key 的当前密钥值，生成新的 64 位密钥值，更新 O(1) 内存缓存并返回新密钥。
+
+**Response 200 (仅在此处返回新生成的完整明文):**
+
+```json
+{
+  "success": true,
+  "key": {
+    "id": "3c4d5e6f-7890-abcd-1234-56789abcdef0",
+    "name": "Development Integration Key",
+    "key_value": "api-ar-brand-new-regenerated-secret-key-sixtyfour-chars-length-12",
+    "created_at": "2026-05-27T14:10:00Z",
+    "last_used_at": null
+  }
+}
+```
+
+#### 删除 API Key
+
+**`DELETE /api/v1/api-keys/{key_id}`**
+
+注销并从 SQLite 及内存缓存中移除指定的 API Key，使其立即失效。
+
+**Response 200:**
+
+```json
+{
+  "success": true,
+  "message": "API Key deleted successfully"
+}
+```
+
+---
+
+### 1.10 用户与权限管理 API
+
+用户管理接口提供完整的 RBAC 支撑及注册审批工作流。普通用户只能查询自身并重置自己密码，管理员（admin）可以管理所有用户并控制在线会话。
+
+#### 查询用户列表
+
+**`GET /api/v1/users`**
+
+- **权限限制**：管理员返回系统中所有用户列表；非管理员仅返回自身记录的单元素列表。
+- **Query Parameters**:
+  - `offset` (int): 偏移量，默认 0。
+  - `limit` (int): 返回最大记录数，默认 20。
+  - `approval_status` (string): 注册审批过滤，如 `pending`/`approved`/`rejected`。
+
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "users": [
+      {
+        "id": "usr-01234567-89ab-cdef-0123-456789abcdef",
+        "username": "user",
+        "role": "viewer",
+        "approval_status": "approved",
+        "account_status": "active",
+        "created_at": "2026-05-27T10:00:00Z",
+        "updated_at": "2026-05-27T10:05:00Z",
+        "is_online": true
+      }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 1
+  }
+  ```
+
+#### 创建新用户 (仅 Admin 可用)
+
+**`POST /api/v1/users`**
+
+- **Request Body**:
+  ```json
+  {
+    "username": "new_operator",
+    "password": "SecretPassword123",
+    "role": "operator"
+  }
+  ```
+- **Response 201**:
+  ```json
+  {
+    "success": true,
+    "user": {
+      "id": "usr-88888888-89ab-cdef-0123-456789abcdef",
+      "username": "new_operator",
+      "role": "operator",
+      "approval_status": "approved",
+      "account_status": "active",
+      "created_at": "2026-05-27T14:15:00Z",
+      "updated_at": "2026-05-27T14:15:00Z"
+    }
+  }
+  ```
+
+#### 重置用户密码
+
+**`POST /api/v1/users/{user_id}/reset-password`**
+
+- **权限限制**：仅限管理员（对任意用户）或用户本人（对自身）调用。
+- **Request Body**:
+  ```json
+  {
+    "new_password": "NewSecretPassword123"
+  }
+  ```
+
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "user": {
+      "id": "usr-01234567-89ab-cdef-0123-456789abcdef",
+      "username": "user",
+      "role": "viewer",
+      "approval_status": "approved",
+      "account_status": "active",
+      "created_at": "2026-05-27T10:00:00Z",
+      "updated_at": "2026-05-27T11:20:00Z"
+    }
+  }
+  ```
+  > [!IMPORTANT]
+  > 重置密码成功后，后端会自增该用户的 `token_version` 并清理在线状态，强制该用户的所有现有登录 Token 瞬间失效。
+
+#### 审批/拒绝用户注册 (仅 Admin 可用)
+
+**`PUT /api/v1/users/{user_id}/approval`**
+
+- **Request Body**:
+  ```json
+  {
+    "approval_status": "approved"
+  }
+  ```
+- **Response 200**: 包含被更新用户的 UserPublic 对象。
+
+#### 激活/挂起用户账号 (仅 Admin 可用)
+
+**`PUT /api/v1/users/{user_id}/status`**
+
+- **权限限制**：仅限管理员。无法挂起自己或最后一名活跃管理员。
+- **Request Body**:
+  ```json
+  {
+    "account_status": "suspended"
+  }
+  ```
+- **Response 200**: 包含被更新用户的 UserPublic 对象。
+
+#### 获取用户的活跃登录会话列表
+
+**`GET /api/v1/users/{user_id}/sessions`**
+
+- **权限限制**：仅限管理员（获取任意用户会话）或用户本人（获取自身会话）。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "sessions": [
+      {
+        "jti": "jwt-jti-uuid-value",
+        "created_at": "2026-05-27T10:00:00Z",
+        "last_active_at": "2026-05-27T11:20:00Z",
+        "ip_address": "127.0.0.1"
+      }
+    ]
+  }
+  ```
+
+#### 强制下线/注销指定活跃会话
+
+**`DELETE /api/v1/users/{user_id}/sessions/{jti}`**
+
+- **权限限制**：仅限管理员或用户本人。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "message": "Session logged out successfully"
+  }
+  ```
+
+---
+
+### 1.11 身份验证与系统初始化 API
+
+#### 检查初始化状态
+
+**`GET /api/v1/auth/init-status`**
+
+- **权限限制**：无需鉴权。检测系统内是否存在任何用户。
+- **Response 200**:
+  ```json
+  {
+    "initialized": true
+  }
+  ```
+
+#### 初始化管理员密码
+
+**`POST /api/v1/auth/init`**
+
+- **权限限制**：一次性公共端点。若系统内已有用户则返回 `INIT_ALREADY_DONE` 错误。
+- **Request Body**:
+  ```json
+  {
+    "password": "InitialAdminPassword123",
+    "confirm_password": "InitialAdminPassword123"
+  }
+  ```
+- **Response 200**: `{"success": true}`。注意：为了安全，初始化成功后不会返回 Token，需跳转至登录页手动登录。
+
+#### 用户登录
+
+**`POST /api/v1/auth/login`**
+
+- **Request Body**:
+  ```json
+  {
+    "username": "admin",
+    "password": "AdminPassword123"
+  }
+  ```
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOi..."
+  }
+  ```
+
+#### 用户退出登录
+
+**`POST /api/v1/auth/logout`**
+
+- **权限限制**：需提供 Bearer JWT 头部。注销当前会话并将其 `jti` 加入黑名单。
+- **Response 200**: `{"success": true}`
+
+---
+
+### 1.12 通用错误响应格式
 
 所有 API 在异常时返回统一的错误结构：
 
@@ -329,6 +637,7 @@ Agent 主动注销，释放 Topic 资源。
 | HTTP Status | Code | 说明 |
 |-------------|------|------|
 | 400 | `INVALID_PAYLOAD` | 请求体校验失败 |
+| 403 | `FORBIDDEN` | 权限不足（如使用 API Key 访问了仅支持 Token 验证的接口） |
 | 404 | `NOT_FOUND` | 资源不存在 |
 | 408 | `TIMEOUT` | MQ 请求超时（Registry Core 无响应） |
 | 409 | `CONFLICT` | 资源冲突（如 agent_id 已被不同 mac 注册） |
@@ -384,3 +693,4 @@ X-Registry-Reply-To: _INBOX.abc123
 | HTTP 4xx 响应 | 不重试，记录错误日志，返回错误给发送方 |
 | HTTP 5xx 响应 | 重试 2 次，仍失败则返回错误给发送方 |
 | Agent endpoint 不可达 | 标记 Agent 为 offline，触发离线事件 |
+

@@ -51,75 +51,140 @@ async def get_current_user(
 ) -> Optional[User]:
     """FastAPI dependency that authenticates the current request.
 
-    For public endpoints, returns None without performing any checks.
-    For protected endpoints, validates the JWT and returns the authenticated User.
+    First checks if a valid JWT token is provided. If not (or if invalid),
+    checks for a valid API Key.
 
     Raises:
-        HTTPException(401): For any authentication failure (missing token,
-            expired, invalid signature, revoked, version mismatch, or
-            inactive account).
+        HTTPException(401): For any authentication failure.
     """
+    # Default state for API Key auth
+    request.state.is_api_key_auth = False
+
     # 1. Skip authentication for public endpoints.
     if request.url.path in PUBLIC_ENDPOINTS:
         return None
 
-    async def _handle_missing_token():
-        user_repo = request.app.state.user_repo
-        if user_repo is not None:
-            count = await user_repo.count()
-            if count == 0:
-                raise HTTPException(
-                    status_code=401,
-                    detail={
-                        "success": False,
-                        "error": "System uninitialized",
-                        "code": "UNINITIALIZED",
-                    },
-                )
-        _raise_401()
+    # Check for API Key in X-API-Key header
+    api_key_header = request.headers.get("x-api-key")
+    bearer_token = credentials.credentials if credentials else None
 
-    # 2. Extract Bearer token from Authorization header.
-    if credentials is None:
+    # Determine if it's an API Key or JWT Token
+    potential_api_key = None
+    potential_jwt = None
+
+    if bearer_token:
+        if bearer_token.startswith("api-ar-"):
+            potential_api_key = bearer_token
+        else:
+            potential_jwt = bearer_token
+    elif api_key_header:
+        potential_api_key = api_key_header
+
+    # If both are missing, handle system initialization or raise 401
+    if not potential_jwt and not potential_api_key:
+        async def _handle_missing_token():
+            user_repo = request.app.state.user_repo
+            if user_repo is not None:
+                count = await user_repo.count()
+                if count == 0:
+                    raise HTTPException(
+                        status_code=401,
+                        detail={
+                            "success": False,
+                            "error": "System uninitialized",
+                            "code": "UNINITIALIZED",
+                        },
+                    )
+            _raise_401()
         await _handle_missing_token()
         return None  # unreachable, satisfies type checker
 
-    token = credentials.credentials
-    if not token:
-        await _handle_missing_token()
+    # ─── First: Try JWT Validation if a potential JWT exists ───
+    if potential_jwt:
+        try:
+            claims: TokenClaims = decode_token(potential_jwt)
+            
+            # Verify jti is active (sliding window) via unified AuthCache
+            auth_cache = request.app.state.auth_cache
+            if auth_cache is not None:
+                # 30 minutes default sliding window
+                is_active = await auth_cache.validate_and_touch_token(claims.jti)
+                if not is_active:
+                    _raise_401()
+            else:
+                # Fallback to sqlite if auth_cache is not available (e.g. testing)
+                active_token_repo = request.app.state.active_token_repo
+                if active_token_repo is not None:
+                    is_active = await active_token_repo.touch_and_validate(claims.jti)
+                    if not is_active:
+                        _raise_401()
 
-    # 3. Verify JWT signature and expiration.
-    try:
-        claims: TokenClaims = decode_token(token)
-    except (TokenExpired, TokenInvalid):
-        _raise_401()
-        return None  # unreachable
+            # Query user from DB and verify token_version
+            user_repo = request.app.state.user_repo
+            if user_repo is None:
+                _raise_401()
+                return None
 
-    # 4. Check jti against active tokens and refresh sliding window.
-    active_token_repo = request.app.state.active_token_repo
-    if active_token_repo is not None:
-        is_active = await active_token_repo.touch_and_validate(claims.jti)
-        if not is_active:
+            user = await user_repo.get_by_id(claims.sub)
+            if user is None:
+                _raise_401()
+                return None
+
+            if claims.token_version < user.token_version:
+                _raise_401()
+
+            if user.account_status != "active":
+                _raise_401()
+
+            request.state.current_user = user
+            request.state.is_api_key_auth = False
+            return user
+
+        except (TokenExpired, TokenInvalid):
+            # If JWT validation fails, fall back to API Key if present
+            if not potential_api_key:
+                _raise_401()
+                return None
+
+    # ─── Second: Try API Key Validation if potential_api_key exists ───
+    if potential_api_key:
+        auth_cache = request.app.state.auth_cache
+        user_id = None
+        
+        if auth_cache is not None:
+            user_id = await auth_cache.validate_api_key(potential_api_key)
+        else:
+            # Fallback to repo if cache is not initialized
+            api_key_repo = request.app.state.api_key_repo
+            if api_key_repo is not None:
+                key_record = await api_key_repo.get_by_key(potential_api_key)
+                if key_record:
+                    user_id = key_record["user_id"]
+
+        if user_id is None:
             _raise_401()
+            return None
 
-    # 5. Query user from DB and verify token_version.
-    user_repo = request.app.state.user_repo
-    if user_repo is None:
-        _raise_401()
-        return None  # unreachable
+        # Fetch active user from database
+        user_repo = request.app.state.user_repo
+        if user_repo is None:
+            _raise_401()
+            return None
 
-    user: Optional[User] = await user_repo.get_by_id(claims.sub)
-    if user is None:
-        _raise_401()
-        return None  # unreachable
+        user = await user_repo.get_by_id(user_id)
+        if user is None or user.account_status != "active" or user.approval_status != "approved":
+            _raise_401()
+            return None
 
-    # 6. Reject if token.token_version < user.token_version.
-    if claims.token_version < user.token_version:
-        _raise_401()
+        # Asynchronously touch the API key's last_used_at timestamp
+        api_key_repo = request.app.state.api_key_repo
+        if api_key_repo is not None:
+            import asyncio
+            asyncio.create_task(api_key_repo.touch_key(potential_api_key))
 
-    # 7. Check user account_status is active.
-    if user.account_status != "active":
-        _raise_401()
+        request.state.current_user = user
+        request.state.is_api_key_auth = True
+        return user
 
-    # 8. Inject current_user into request state.
-    request.state.current_user = user
-    return user
+    _raise_401()
+    return None

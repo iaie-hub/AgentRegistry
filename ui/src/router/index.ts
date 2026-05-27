@@ -22,6 +22,11 @@ const routes = [
     name: 'users',
     component: () => import('../views/UserListView.vue'),
   },
+  {
+    path: '/api-keys',
+    name: 'api-keys',
+    component: () => import('../views/ApiKeyListView.vue'),
+  },
 ]
 
 const router = createRouter({
