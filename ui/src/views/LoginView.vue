@@ -231,7 +231,6 @@ function switchToRegister() {
   successMessage.value = ''
   viewMode.value = 'register'
   showPassword.value = false
-  showConfirmPassword.value = false
 }
 
 function switchToLogin() {
@@ -239,7 +238,6 @@ function switchToLogin() {
   successMessage.value = ''
   viewMode.value = 'login'
   showPassword.value = false
-  showConfirmPassword.value = false
 }
 
 function retryInit() {
