@@ -1,6 +1,6 @@
 """FastAPI application factory for Agent Registry REST API Gateway."""
 
-import logging
+import os
 import time
 
 import structlog
@@ -9,7 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from agent_registry.auth.exceptions import AuthError
 from agent_registry.models.config import ApiConfig
+from agent_registry.user.exceptions import UserError
 
 
 def create_app(config: ApiConfig, **kwargs) -> FastAPI:
@@ -43,7 +45,78 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     app.state.topics = kwargs.get("topics")
     app.state.collaboration = kwargs.get("collaboration")
 
-    # API Request Logging Middleware
+    # Initialize auth repository placeholders (populated on startup)
+    app.state.user_repo = None
+    app.state.active_token_repo = None
+    app.state.audit_repo = None
+
+    # ─── Lifecycle events: initialize and tear down repositories ───
+
+    @app.on_event("startup")
+    async def _startup_repositories() -> None:
+        """Initialize SQLite repositories on application startup.
+
+        Two databases are used:
+        - registry.db (REGISTRY_DB_PATH): business data (users)
+        - registry_log.db (REGISTRY_LOG_DB_PATH): logs and ephemeral data
+          (login_attempts, token_blocklist, audit_logs)
+        """
+        from agent_registry.audit.sqlite_repository import SqliteAuditLogRepository
+        from agent_registry.auth.sqlite_active_token import SqliteActiveTokenRepository
+        from agent_registry.user.sqlite_repository import SqliteUserRepository
+
+        registry_db = os.environ.get("REGISTRY_DB_PATH", "data/registry.db")
+        log_db = os.environ.get("REGISTRY_LOG_DB_PATH", "data/registry_log.db")
+
+        # Ensure the data directory exists
+        for db_path in (registry_db, log_db):
+            db_dir = os.path.dirname(db_path)
+            if db_dir:
+                os.makedirs(db_dir, exist_ok=True)
+
+        # Business data: users
+        user_repo = SqliteUserRepository(registry_db, log_db_path=log_db)
+        await user_repo.initialize()
+        app.state.user_repo = user_repo
+
+        # Log data: active tokens
+        active_token_repo = SqliteActiveTokenRepository(log_db)
+        await active_token_repo.initialize()
+        app.state.active_token_repo = active_token_repo
+
+        import asyncio
+        app.state.token_sync_task = asyncio.create_task(active_token_repo.run_periodic_tasks())
+
+        # Log data: audit logs
+        audit_repo = SqliteAuditLogRepository(log_db)
+        await audit_repo.initialize()
+        app.state.audit_repo = audit_repo
+
+        api_logger = structlog.get_logger("registry.api")
+        
+        user_count = await user_repo.count()
+        api_logger.info("startup_user_count", user_count=user_count)
+        
+        api_logger.info(
+            "repositories_initialized",
+            registry_db=registry_db,
+            log_db=log_db,
+        )
+
+    @app.on_event("shutdown")
+    async def _shutdown_repositories() -> None:
+        """Close database connections and cleanup tasks on shutdown."""
+        if getattr(app.state, "token_sync_task", None):
+            app.state.token_sync_task.cancel()
+            
+        if getattr(app.state, "active_token_repo", None):
+            await app.state.active_token_repo.sync_to_db()
+
+        if getattr(app.state, "user_repo", None):
+            await app.state.user_repo.close()
+
+    # ─── API Request Logging Middleware ───
+
     @app.middleware("http")
     async def log_requests(request: Request, call_next):
         api_logger = structlog.get_logger("registry.api")
@@ -63,12 +136,41 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
         )
         return response
 
-    # Exception handlers
+    # ─── Exception handlers ───
+
+    @app.exception_handler(AuthError)
+    async def auth_error_handler(request: Request, exc: AuthError):
+        """Map authentication domain exceptions to unified JSON error responses."""
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={
+                "success": False,
+                "error": exc.message,
+                "code": exc.error_code,
+            },
+        )
+
+    @app.exception_handler(UserError)
+    async def user_error_handler(request: Request, exc: UserError):
+        """Map user domain exceptions to unified JSON error responses."""
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={
+                "success": False,
+                "error": exc.message,
+                "code": exc.error_code,
+            },
+        )
+
     @app.exception_handler(ValidationError)
     async def validation_error_handler(request: Request, exc: ValidationError):
         return JSONResponse(
-            status_code=400,
-            content={"success": False, "error": str(exc), "code": "INVALID_PAYLOAD"},
+            status_code=422,
+            content={
+                "success": False,
+                "error": str(exc),
+                "code": "VALIDATION_ERROR",
+            },
         )
 
     @app.exception_handler(Exception)
@@ -82,15 +184,19 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
             },
         )
 
-    # Include routes
+    # ─── Include routes ───
+
     from agent_registry.api.routes import router
+    from agent_registry.api.auth_routes import router as auth_router
+    from agent_registry.api.user_routes import router as user_router
 
     app.include_router(router, prefix=config.prefix)
+    app.include_router(auth_router)
+    app.include_router(user_router)
 
-    # Serve Vue frontend static files if ui/dist exists (Single-process Deployment)
-    import os
+    # ─── Serve Vue frontend static files if ui/dist exists ───
+
     from fastapi.staticfiles import StaticFiles
-    from fastapi.responses import FileResponse
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     ui_dist_path = os.path.abspath("ui/dist")
@@ -103,6 +209,7 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
                     if ex.status_code == 404:
                         index_file = os.path.join(ui_dist_path, "index.html")
                         if os.path.exists(index_file):
+                            from fastapi.responses import FileResponse
                             return FileResponse(index_file)
                     raise ex
 

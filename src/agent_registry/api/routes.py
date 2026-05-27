@@ -20,9 +20,10 @@ Collaboration:
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from agent_registry.auth.middleware import get_current_user
 from agent_registry.core.agent import (
     AgentNotFoundError,
     AgentService,
@@ -33,7 +34,7 @@ from agent_registry.core.message import MessageService
 from agent_registry.models.envelope import RegistryEnvelope
 from agent_registry.models.messages import MessageSendRequest, MessageSendResponse
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 # ---------------------------------------------------------------------------
