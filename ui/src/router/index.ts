@@ -15,7 +15,9 @@ const routes = [
   { path: '/coworks', name: 'coworks', component: () => import('../views/CoworkListView.vue') },
   { path: '/coworks/:id', name: 'cowork-detail', component: () => import('../views/CoworkDetailView.vue') },
   { path: '/mcp', name: 'mcp', component: () => import('../views/McpPlaceholder.vue') },
-  { path: '/skills', name: 'skills', component: () => import('../views/SkillPlaceholder.vue') },
+  { path: '/agenthub', name: 'agenthub', component: () => import('../views/AgentHubView.vue') },
+  { path: '/agenthub/:id', name: 'agenthub-detail', component: () => import('../views/AgentHubDetailView.vue') },
+  { path: '/skillhub', name: 'skillhub', component: () => import('../views/SkillHubPlaceholder.vue') },
   { path: '/stats', name: 'stats', component: () => import('../views/StatsPlaceholder.vue') },
   {
     path: '/users',

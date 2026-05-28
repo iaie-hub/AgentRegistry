@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { fetchAgent, updatePermissions } from '../api/registry'
 import type { AgentRecord } from '../types/agent'
 import PermissionToggle from '../components/PermissionToggle.vue'
+import AgentDescriptionDrawer from '../components/AgentDescriptionDrawer.vue'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'
 
@@ -68,7 +69,7 @@ async function onPermissionChange(key: string, value: boolean) {
   }
 }
 
-const descriptionExpanded = ref(false)
+const isDrawerOpen = ref(false)
 const descriptionClamped = ref(false)
 const descriptionRef = ref<HTMLElement | null>(null)
 
@@ -87,9 +88,7 @@ function setupMutationObserver(el: HTMLElement) {
     mutationObserver.disconnect()
   }
   mutationObserver = new MutationObserver(() => {
-    if (!descriptionExpanded.value) {
-      checkDescriptionClamped()
-    }
+    checkDescriptionClamped()
   })
   mutationObserver.observe(el, { childList: true, subtree: true, characterData: true })
 }
@@ -197,17 +196,16 @@ onUnmounted(() => {
           <div class="mt-1">
             <div
               ref="descriptionRef"
-              class="description-content text-slate-600 text-sm leading-relaxed overflow-hidden transition-all duration-300"
-              :class="descriptionExpanded ? '' : 'line-clamp-3'"
+              class="description-content text-slate-600 text-sm leading-relaxed overflow-hidden line-clamp-3"
             >
               <MarkdownRender :content="agent.card.description" html-policy="escape" />
             </div>
             <button
-              v-if="descriptionClamped || descriptionExpanded"
+              v-if="descriptionClamped"
               class="mt-1 text-sm text-indigo-600 hover:text-indigo-800 font-medium transition-colors duration-200 cursor-pointer"
-              @click="descriptionExpanded = !descriptionExpanded"
+              @click="isDrawerOpen = true"
             >
-              {{ descriptionExpanded ? '收起' : '展开更多' }}
+              展开更多
             </button>
           </div>
         </div>
@@ -480,6 +478,15 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+
+    <!-- Drawer Component -->
+    <AgentDescriptionDrawer
+      v-if="agent"
+      :is-open="isDrawerOpen"
+      :agent-name="agent.card.name"
+      :description="agent.card.description"
+      @close="isDrawerOpen = false"
+    />
   </div>
 </template>
 
