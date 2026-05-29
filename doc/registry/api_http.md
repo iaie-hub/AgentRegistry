@@ -50,6 +50,13 @@ REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读�
 | GET | `/api/v1/clawhub/agent/{agent_id}/download` | 下载 Agent 文件的 ZIP 包 | 需认证。仅限作者、管理员或公开 Agent 可下载 |
 | PUT | `/api/v1/clawhub/agent/{agent_id}/visibility` | 更新 Agent 可见性 (public/private) | 需认证。仅限作者或管理员角色 |
 | DELETE | `/api/v1/clawhub/agent/{agent_id}` | 删除 Clawhub Agent 并清理文件 | 需认证。仅限作者或管理员角色 |
+| **Clawhub Skill 管理** | | | |
+| POST | `/api/v1/clawhub/skill` | 上传新 Skill ZIP 包 | 需认证。保存文件至磁盘，保存元数据至 SQLite，初始可见性为 `private` |
+| GET | `/api/v1/clawhub/skill` | 获取 Clawhub Skill 列表 | 需认证。支持分页，普通用户获取自身+公开的，Admin 角色可获取所有 |
+| GET | `/api/v1/clawhub/skill/{skill_id}` | 获取指定 Skill 详情 | 需认证。仅限作者、管理员或公开 Skill 可查询 |
+| GET | `/api/v1/clawhub/skill/{skill_id}/download` | 下载 Skill 文件的 ZIP 包 | 需认证。仅限作者、管理员或公开 Skill 可下载 |
+| PUT | `/api/v1/clawhub/skill/{skill_id}/visibility` | 更新 Skill 可见性 (public/private) | 需认证。仅限作者或管理员角色 |
+| DELETE | `/api/v1/clawhub/skill/{skill_id}` | 删除 Clawhub Skill 并清理文件 | 需认证。仅限作者或管理员角色 |
 
 ---
 
@@ -714,7 +721,150 @@ Clawhub Agent 管理接口提供对 Agent 包（ZIP 格式）的上传、列表�
 
 ---
 
-### 1.12 身份验证与系统初始化 API
+### 1.12 Clawhub Skill 管理 API
+
+Clawhub Skill 管理接口提供对 Skill 包（ZIP 格式）的上传、列表查询、详情获取、文件下载、可见性控制和删除管理。所有端点均需鉴权。
+
+#### 上传新 Skill 包
+
+**`POST /api/v1/clawhub/skill`**
+
+- **请求类型**：`multipart/form-data`
+- **Request Body**:
+  - `name` (string, 必填): Skill 的名称。
+  - `description` (string, 选填, 默认空字符串): Skill 的描述信息。
+  - `file` (file, 必填): 包含 Skill 完整代码与依赖的 ZIP 压缩包。
+- **Response 201**:
+  ```json
+  {
+    "success": true,
+    "skill": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "Translation-Helper",
+      "description": "翻译辅助技能",
+      "file_path": "data/skillhub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "private",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:21:34.086062Z"
+    }
+  }
+  ```
+
+#### 查询 Clawhub Skill 列表
+
+**`GET /api/v1/clawhub/skill`**
+
+- **权限限制**：普通用户仅能查询到自己上传的 Skill 以及所有公开（`visibility = 'public'`）的 Skill；管理员（admin）可以查询系统中的所有 Skill。
+- **Query Parameters**:
+  - `page` (integer): 页码，从 1 开始，默认值 `1`。
+  - `page_size` (integer): 每页最大条数，最小 1，最大 100，默认值 `20`。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "skills": [
+      {
+        "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+        "name": "Translation-Helper",
+        "description": "翻译辅助技能",
+        "file_path": "data/skillhub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+        "file_size": 10240,
+        "visibility": "private",
+        "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+        "uploader_name": "admin",
+        "created_at": "2026-05-28T09:21:34.086062Z",
+        "updated_at": "2026-05-28T09:21:34.086062Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+  ```
+
+#### 获取指定 Skill 详情
+
+**`GET /api/v1/clawhub/skill/{skill_id}`**
+
+- **权限限制**：普通用户仅能访问自己上传的 Skill 或公开的 Skill 的详情；管理员（admin）可以访问所有 Skill。越权访问会返回 `403 Forbidden`。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "skill": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "Translation-Helper",
+      "description": "翻译辅助技能",
+      "file_path": "data/skillhub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "private",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:21:34.086062Z"
+    }
+  }
+  ```
+
+#### 下载 Skill 文件的 ZIP 包
+
+**`GET /api/v1/clawhub/skill/{skill_id}/download`**
+
+- **权限限制**：普通用户仅能下载自己上传 of Skill 或公开的 Skill；管理员（admin）可以下载所有 Skill。越权访问会返回 `403 Forbidden`。
+- **Response 200**: 返回 `application/zip` 二进制文件流，浏览器会将其保存为 `{skill_name}.zip`。
+
+#### 更新 Skill 可见性
+
+**`PUT /api/v1/clawhub/skill/{skill_id}/visibility`**
+
+- **权限限制**：仅限 Skill 的上传作者（uploader）或管理员（admin）可以更新可见性。
+- **Request Body**:
+  ```json
+  {
+    "visibility": "public" 
+  }
+  ```
+  > [!NOTE]
+  > `visibility` 仅支持 `"public"`（公开）或 `"private"`（私有）。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "skill": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "Translation-Helper",
+      "description": "翻译辅助技能",
+      "file_path": "data/skillhub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "public",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:22:30.287985Z"
+    }
+  }
+  ```
+
+#### 删除 Skill 并清理文件
+
+**`DELETE /api/v1/clawhub/skill/{skill_id}`**
+
+- **权限限制**：仅限 Skill 的上传作者（uploader）或管理员（admin）可以删除。
+- **内部行为**：将从本地磁盘物理删除对应的 ZIP 文件，并从 SQLite 数据库中移除该 Skill 记录。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "message": "Skill deleted successfully"
+  }
+  ```
+
+---
+
+### 1.13 身份验证与系统初始化 API
 
 #### 检查初始化状态
 
@@ -770,7 +920,7 @@ Clawhub Agent 管理接口提供对 Agent 包（ZIP 格式）的上传、列表�
 
 ---
 
-### 1.13 通用错误响应格式
+### 1.14 通用错误响应格式
 
 所有 API 在异常时返回统一的错误结构：
 

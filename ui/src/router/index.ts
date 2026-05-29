@@ -17,7 +17,8 @@ const routes = [
   { path: '/mcp', name: 'mcp', component: () => import('../views/McpPlaceholder.vue') },
   { path: '/agenthub', name: 'agenthub', component: () => import('../views/AgentHubView.vue') },
   { path: '/agenthub/:id', name: 'agenthub-detail', component: () => import('../views/AgentHubDetailView.vue') },
-  { path: '/skillhub', name: 'skillhub', component: () => import('../views/SkillHubPlaceholder.vue') },
+  { path: '/skillhub', name: 'skillhub', component: () => import('../views/SkillHubView.vue') },
+  { path: '/skillhub/:id', name: 'skillhub-detail', component: () => import('../views/SkillHubDetailView.vue') },
   { path: '/stats', name: 'stats', component: () => import('../views/StatsPlaceholder.vue') },
   {
     path: '/users',

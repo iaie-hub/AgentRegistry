@@ -52,6 +52,7 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     app.state.api_key_repo = None
     app.state.auth_cache = None
     app.state.clawhub_agent_repo = None
+    app.state.clawhub_skill_repo = None
 
     # ─── Lifecycle events: initialize and tear down repositories ───
 
@@ -118,6 +119,12 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
         clawhub_agent_repo = SqliteClawhubAgentRepository(registry_db)
         await clawhub_agent_repo.initialize()
         app.state.clawhub_agent_repo = clawhub_agent_repo
+
+        # Business data: clawhub skills
+        from agent_registry.core.clawhub_skill_repository import SqliteClawhubSkillRepository
+        clawhub_skill_repo = SqliteClawhubSkillRepository(registry_db)
+        await clawhub_skill_repo.initialize()
+        app.state.clawhub_skill_repo = clawhub_skill_repo
 
         api_logger = structlog.get_logger("registry.api")
         
@@ -218,12 +225,14 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
     from agent_registry.api.user_routes import router as user_router
     from agent_registry.api.api_key_routes import router as api_key_router
     from agent_registry.api.clawhub_agent_routes import router as clawhub_agent_router
+    from agent_registry.api.clawhub_skill_routes import router as clawhub_skill_router
 
     app.include_router(router, prefix=config.prefix)
     app.include_router(auth_router)
     app.include_router(user_router)
     app.include_router(api_key_router)
     app.include_router(clawhub_agent_router)
+    app.include_router(clawhub_skill_router)
 
     # ─── Serve Vue frontend static files if ui/dist exists ───
 
