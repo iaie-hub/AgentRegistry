@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { useAgentHub } from '@/composables/useAgentHub'
 import { useAuth } from '@/composables/useAuth'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import MarkdownRender from 'markstream-vue'
+import 'markstream-vue/index.css'
 
 const router = useRouter()
 
@@ -121,10 +123,7 @@ function canDelete(uploaderId: string): boolean {
   return hasRole('admin') || currentUser.value.sub === uploaderId
 }
 
-function canToggleVisibility(uploaderId: string): boolean {
-  if (!currentUser.value) return false
-  return hasRole('admin') || currentUser.value.sub === uploaderId
-}
+
 
 async function handleDownload(agent: any) {
   try {
@@ -354,12 +353,12 @@ async function handleUploadSubmit() {
           <!-- Visibility Status Indicator & Toggle -->
           <button 
             @click.stop="handleToggleVisibility(agent)"
-            :disabled="!canToggleVisibility(agent.uploader_id)"
+            :disabled="!agent.can_manage"
             class="flex-shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold select-none border transition-all cursor-pointer disabled:cursor-not-allowed"
             :class="agent.visibility === 'public'
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 disabled:hover:bg-emerald-50'
               : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200 disabled:hover:bg-slate-100'"
-            :title="canToggleVisibility(agent.uploader_id) ? 'Click to toggle visibility' : 'Only uploader can change visibility'"
+            :title="agent.can_manage ? 'Click to toggle visibility' : 'Only uploader can change visibility'"
           >
             <!-- Lock/Unlock icon -->
             <svg 
@@ -385,12 +384,12 @@ async function handleUploadSubmit() {
         </div>
 
         <!-- Description -->
-        <p 
-          class="mt-3 flex-1 text-sm text-slate-600 line-clamp-3 overflow-hidden text-ellipsis min-h-[4.5rem]" 
+        <div 
+          class="description-container mt-3 flex-1 text-sm text-slate-600" 
           :title="agent.description"
         >
-          {{ agent.description || 'No description provided.' }}
-        </p>
+          <MarkdownRender :content="agent.description || 'No description provided.'" html-policy="escape" />
+        </div>
 
         <!-- Meta Details -->
         <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -614,3 +613,72 @@ async function handleUploadSubmit() {
     />
   </div>
 </template>
+
+<style scoped>
+.description-container {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  height: 63px;
+}
+
+.description-container :deep(.markstream-vue) {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #475569;
+  display: inline;
+}
+
+.description-container :deep(.markstream-vue p) {
+  margin: 0;
+  display: inline;
+}
+
+.description-container :deep(.markstream-vue h1),
+.description-container :deep(.markstream-vue h2),
+.description-container :deep(.markstream-vue h3),
+.description-container :deep(.markstream-vue h4),
+.description-container :deep(.markstream-vue h5),
+.description-container :deep(.markstream-vue h6) {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+  color: #1e293b;
+  display: inline;
+}
+
+.description-container :deep(.markstream-vue ul),
+.description-container :deep(.markstream-vue ol) {
+  padding-left: 1.25rem;
+  margin: 0;
+  display: inline;
+}
+
+.description-container :deep(.markstream-vue code) {
+  font-size: 0.8rem;
+  background: #f1f5f9;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+}
+
+.description-container :deep(.markstream-vue pre),
+.description-container :deep(.markstream-vue hr),
+.description-container :deep(.markstream-vue br) {
+  display: none;
+}
+
+.description-container :deep(.markstream-vue a) {
+  color: #4f46e5;
+  text-decoration: underline;
+}
+
+.description-container :deep(.markstream-vue blockquote) {
+  border-left: 3px solid #e2e8f0;
+  padding-left: 0.75rem;
+  color: #64748b;
+  margin: 0;
+  display: inline;
+}
+</style>

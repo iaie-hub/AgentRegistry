@@ -83,10 +83,7 @@ function canDelete(uploaderId: string): boolean {
   return hasRole('admin') || currentUser.value.sub === uploaderId
 }
 
-function canToggleVisibility(uploaderId: string): boolean {
-  if (!currentUser.value) return false
-  return hasRole('admin') || currentUser.value.sub === uploaderId
-}
+
 
 async function handleDownload() {
   if (!agent.value) return
@@ -195,12 +192,12 @@ onMounted(() => {
             <!-- Visibility Button Toggle -->
             <button
               @click="handleToggleVisibility"
-              :disabled="!canToggleVisibility(agent.uploader_id)"
+              :disabled="!agent.can_manage"
               class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold select-none border transition-all cursor-pointer disabled:cursor-not-allowed"
               :class="agent.visibility === 'public'
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 disabled:hover:bg-emerald-50'
                 : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200 disabled:hover:bg-slate-100'"
-              :title="canToggleVisibility(agent.uploader_id) ? 'Click to toggle visibility' : 'Only uploader can change visibility'"
+              :title="agent.can_manage ? 'Click to toggle visibility' : 'Only uploader can change visibility'"
             >
               <svg 
                 v-if="agent.visibility === 'private'" 

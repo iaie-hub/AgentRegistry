@@ -43,6 +43,13 @@ REST API 作为 Gateway Bridge，将 HTTP 请求翻译为 MQ 消息或直接读�
 | GET | `/api/v1/coworks` | 查询活跃的协作任务列表 | 需认证。支持分页，包含参与者详情 |
 | GET | `/api/v1/coworks/{cowork_id}` | 查询指定协作任务详情 | 需认证 |
 | POST | `/api/v1/coworks` | 通过 HTTP 触发创建协作任务 | 需认证。直接复用 `CollaborationManager` 业务逻辑 |
+| **Clawhub Agent 管理** | | | |
+| POST | `/api/v1/clawhub/agent` | 上传新 Agent ZIP 包 | 需认证。保存文件至磁盘，保存元数据至 SQLite，初始可见性为 `private` |
+| GET | `/api/v1/clawhub/agent` | 获取 Clawhub Agent 列表 | 需认证。支持分页，普通用户获取自身+公开的，Admin 角色可获取所有 |
+| GET | `/api/v1/clawhub/agent/{agent_id}` | 获取指定 Agent 详情 | 需认证。仅限作者、管理员或公开 Agent 可查询 |
+| GET | `/api/v1/clawhub/agent/{agent_id}/download` | 下载 Agent 文件的 ZIP 包 | 需认证。仅限作者、管理员或公开 Agent 可下载 |
+| PUT | `/api/v1/clawhub/agent/{agent_id}/visibility` | 更新 Agent 可见性 (public/private) | 需认证。仅限作者或管理员角色 |
+| DELETE | `/api/v1/clawhub/agent/{agent_id}` | 删除 Clawhub Agent 并清理文件 | 需认证。仅限作者或管理员角色 |
 
 ---
 
@@ -564,7 +571,150 @@ API Key 用于支持外部客户端、remote clients 或 HTTP 代理接口的免
 
 ---
 
-### 1.11 身份验证与系统初始化 API
+### 1.11 Clawhub Agent 管理 API
+
+Clawhub Agent 管理接口提供对 Agent 包（ZIP 格式）的上传、列表查询、详情获取、文件下载、可见性控制和删除管理。所有端点均需鉴权。
+
+#### 上传新 Agent 包
+
+**`POST /api/v1/clawhub/agent`**
+
+- **请求类型**：`multipart/form-data`
+- **Request Body**:
+  - `name` (string, 必填): Agent 的名称。
+  - `description` (string, 选填, 默认空字符串): Agent 的描述信息。
+  - `file` (file, 必填): 包含 Agent 完整代码与依赖的 ZIP 压缩包。
+- **Response 201**:
+  ```json
+  {
+    "success": true,
+    "agent": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "MAS4S-Topic",
+      "description": "基于 Topic 的多智能体协作 Agent",
+      "file_path": "data/agenthub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "private",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:21:34.086062Z"
+    }
+  }
+  ```
+
+#### 查询 Clawhub Agent 列表
+
+**`GET /api/v1/clawhub/agent`**
+
+- **权限限制**：普通用户仅能查询到自己上传的 Agent 以及所有公开（`visibility = 'public'`）的 Agent；管理员（admin）可以查询系统中的所有 Agent。
+- **Query Parameters**:
+  - `page` (integer): 页码，从 1 开始，默认值 `1`。
+  - `page_size` (integer): 每页最大条数，最小 1，最大 100，默认值 `20`。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "agents": [
+      {
+        "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+        "name": "MAS4S-Topic",
+        "description": "基于 Topic 的多智能体协作 Agent",
+        "file_path": "data/agenthub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+        "file_size": 10240,
+        "visibility": "private",
+        "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+        "uploader_name": "admin",
+        "created_at": "2026-05-28T09:21:34.086062Z",
+        "updated_at": "2026-05-28T09:21:34.086062Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+  ```
+
+#### 获取指定 Agent 详情
+
+**`GET /api/v1/clawhub/agent/{agent_id}`**
+
+- **权限限制**：普通用户仅能访问自己上传的 Agent 或公开的 Agent 的详情；管理员（admin）可以访问所有 Agent。越权访问会返回 `403 Forbidden`。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "agent": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "MAS4S-Topic",
+      "description": "基于 Topic 的多智能体协作 Agent",
+      "file_path": "data/agenthub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "private",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:21:34.086062Z"
+    }
+  }
+  ```
+
+#### 下载 Agent 文件的 ZIP 包
+
+**`GET /api/v1/clawhub/agent/{agent_id}/download`**
+
+- **权限限制**：普通用户仅能下载自己上传的 Agent 或公开的 Agent；管理员（admin）可以下载所有 Agent。越权访问会返回 `403 Forbidden`。
+- **Response 200**: 返回 `application/zip` 二进制文件流，浏览器会将其保存为 `{agent_name}.zip`。
+
+#### 更新 Agent 可见性
+
+**`PUT /api/v1/clawhub/agent/{agent_id}/visibility`**
+
+- **权限限制**：仅限 Agent 的上传作者（uploader）或管理员（admin）可以更新可见性。
+- **Request Body**:
+  ```json
+  {
+    "visibility": "public" 
+  }
+  ```
+  > [!NOTE]
+  > `visibility` 仅支持 `"public"`（公开）或 `"private"`（私有）。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "agent": {
+      "id": "e7dfdc16-120d-42c4-af64-673621b23652",
+      "name": "MAS4S-Topic",
+      "description": "基于 Topic 的多智能体协作 Agent",
+      "file_path": "data/agenthub/e7dfdc16-120d-42c4-af64-673621b23652.zip",
+      "file_size": 10240,
+      "visibility": "public",
+      "uploader_id": "80eb02df-6c08-45ff-be86-209ca447de6d",
+      "uploader_name": "admin",
+      "created_at": "2026-05-28T09:21:34.086062Z",
+      "updated_at": "2026-05-28T09:22:30.287985Z"
+    }
+  }
+  ```
+
+#### 删除 Agent 并清理文件
+
+**`DELETE /api/v1/clawhub/agent/{agent_id}`**
+
+- **权限限制**：仅限 Agent 的上传作者（uploader）或管理员（admin）可以删除。
+- **内部行为**：将从本地磁盘物理删除对应的 ZIP 文件，并从 SQLite 数据库中移除该 Agent 记录。
+- **Response 200**:
+  ```json
+  {
+    "success": true,
+    "message": "Agent deleted successfully"
+  }
+  ```
+
+---
+
+### 1.12 身份验证与系统初始化 API
 
 #### 检查初始化状态
 
@@ -620,7 +770,7 @@ API Key 用于支持外部客户端、remote clients 或 HTTP 代理接口的免
 
 ---
 
-### 1.12 通用错误响应格式
+### 1.13 通用错误响应格式
 
 所有 API 在异常时返回统一的错误结构：
 

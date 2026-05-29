@@ -12,6 +12,7 @@ export interface ClawhubAgent {
   uploader_name: string
   created_at: string
   updated_at: string
+  can_manage?: boolean
 }
 
 export interface ClawhubAgentListResponse extends PaginatedResponse {
@@ -40,7 +41,7 @@ export async function updateClawhubAgentVisibility(
   agentId: string,
   visibility: 'public' | 'private'
 ): Promise<{ success: boolean; agent: ClawhubAgent }> {
-  const { data } = await api.patch(`/clawhub/agent/${agentId}/visibility`, { visibility })
+  const { data } = await api.put(`/clawhub/agent/${agentId}/visibility`, { visibility })
   return data
 }
 

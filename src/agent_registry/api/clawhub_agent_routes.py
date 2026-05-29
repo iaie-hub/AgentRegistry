@@ -112,6 +112,9 @@ async def list_agents(
         limit=page_size
     )
 
+    for a in agents:
+        a["can_manage"] = (current_user.role == "admin" or a["uploader_id"] == current_user.id)
+
     return {
         "success": True,
         "agents": agents,
@@ -143,6 +146,8 @@ async def get_agent(
         and agent["visibility"] != "public"
     ):
         raise HTTPException(status_code=403, detail="Forbidden")
+
+    agent["can_manage"] = (current_user.role == "admin" or agent["uploader_id"] == current_user.id)
 
     return {
         "success": True,
@@ -218,7 +223,7 @@ async def delete_agent(
     return DeleteResponse()
 
 
-@router.patch("/{agent_id}/visibility")
+@router.put("/{agent_id}/visibility")
 async def update_visibility(
     request: Request,
     agent_id: str,
