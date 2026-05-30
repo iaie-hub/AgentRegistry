@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { AgentStatus } from '../types/agent'
 
 const props = defineProps<{
@@ -12,7 +13,7 @@ const statusConfig: Record<AgentStatus, { color: string; label: string }> = {
   offline: { color: 'bg-slate-400', label: 'Offline' },
 }
 
-const config = statusConfig[props.status] ?? statusConfig.offline
+const config = computed(() => statusConfig[props.status] ?? statusConfig.offline)
 </script>
 
 <template>

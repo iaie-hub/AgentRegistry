@@ -1,9 +1,5 @@
-import axios from 'axios'
 import type { AgentRecord, AgentPermissions } from '../types/agent'
-
-const api = axios.create({
-  baseURL: '/api/v1',
-})
+import { api } from './auth'
 
 // ---------------------------------------------------------------------------
 // Shared pagination types

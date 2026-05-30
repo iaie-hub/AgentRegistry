@@ -4,6 +4,7 @@ Thin HTTP layer: validates requests, delegates to core services, maps
 service exceptions to HTTP error responses.
 
 Endpoints:
+- GET  /healthy                → Health check + auth validation
 - POST /agents/register        → AgentService.register
 - POST /agents/heartbeat       → AgentService.heartbeat
 - POST /agents/deregister      → AgentService.deregister
@@ -20,9 +21,10 @@ Collaboration:
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from agent_registry.auth.middleware import get_current_user
 from agent_registry.core.agent import (
     AgentNotFoundError,
     AgentService,
@@ -33,7 +35,22 @@ from agent_registry.core.message import MessageService
 from agent_registry.models.envelope import RegistryEnvelope
 from agent_registry.models.messages import MessageSendRequest, MessageSendResponse
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
+
+
+# ---------------------------------------------------------------------------
+# Health check
+# ---------------------------------------------------------------------------
+
+
+@router.get("/healthy")
+async def healthy():
+    """Health check endpoint that also validates API Key / Token.
+
+    Authentication is enforced by the router-level Depends(get_current_user).
+    If the request reaches this handler, the caller is authenticated.
+    """
+    return {"success": True, "status": "healthy"}
 
 
 # ---------------------------------------------------------------------------
