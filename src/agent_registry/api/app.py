@@ -244,13 +244,26 @@ def create_app(config: ApiConfig, **kwargs) -> FastAPI:
         class SPAStaticFiles(StaticFiles):
             async def get_response(self, path: str, scope):
                 try:
-                    return await super().get_response(path, scope)
+                    response = await super().get_response(path, scope)
+                    # Prevent caching for index.html to ensure the browser always gets the latest asset hashes.
+                    if path == "" or path == "index.html" or path.endswith(".html"):
+                        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                        response.headers["Pragma"] = "no-cache"
+                        response.headers["Expires"] = "0"
+                    return response
                 except StarletteHTTPException as ex:
                     if ex.status_code == 404:
                         index_file = os.path.join(ui_dist_path, "index.html")
                         if os.path.exists(index_file):
                             from fastapi.responses import FileResponse
-                            return FileResponse(index_file)
+                            return FileResponse(
+                                index_file,
+                                headers={
+                                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                                    "Pragma": "no-cache",
+                                    "Expires": "0",
+                                }
+                            )
                     raise ex
 
         app.mount("/", SPAStaticFiles(directory=ui_dist_path, html=True), name="ui")
