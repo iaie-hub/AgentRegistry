@@ -80,18 +80,53 @@ async function handleCreateKey() {
   }
 }
 
-// Copy to clipboard with active feedback
+// Copy to clipboard with active feedback (supports secure and insecure contexts)
 function copyToClipboard(text: string) {
-  navigator.clipboard.writeText(text).then(() => {
+  const triggerFeedback = () => {
     isCopied.value = true
     showToast('API Key copied to clipboard!')
     setTimeout(() => {
       isCopied.value = false
     }, 2000)
-  }).catch(() => {
-    showToast('Failed to copy to clipboard', 'error')
-  })
+  }
+
+  // 1. Try modern Clipboard API if available and context is secure
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text)
+      .then(triggerFeedback)
+      .catch(() => {
+        fallbackCopy(text)
+      })
+  } else {
+    // 2. Fallback for non-secure HTTP context
+    fallbackCopy(text)
+  }
+
+  function fallbackCopy(val: string) {
+    try {
+      const textArea = document.createElement('textarea')
+      textArea.value = val
+      // Keep offscreen
+      textArea.style.position = 'fixed'
+      textArea.style.top = '0'
+      textArea.style.left = '0'
+      textArea.style.opacity = '0'
+      document.body.appendChild(textArea)
+      textArea.focus()
+      textArea.select()
+      const successful = document.execCommand('copy')
+      document.body.removeChild(textArea)
+      if (successful) {
+        triggerFeedback()
+      } else {
+        showToast('Failed to copy to clipboard', 'error')
+      }
+    } catch (err) {
+      showToast('Failed to copy to clipboard', 'error')
+    }
+  }
 }
+
 
 function closeCreateModal() {
   showCreateModal.value = false
