@@ -45,7 +45,7 @@ AgentRegistry 收到请求后：
        ↓
 [Agent 对话] (Agent 识别协作意图)
        ↓
-[Skill] (调用 createCowork 工具)
+[工具] (调用 create_cowork 工具)
        ↓
 [registry.cowork.create]
        ↓
@@ -79,21 +79,21 @@ AgentRegistry 收到请求后：
 
 该模块封装向 AgentRegistry 发起协作的 NATS 请求，供 channel.ts 在 Agent 对话中调用。主要包含协作创建接口定义与 NATS 请求调用逻辑。
 
-在 `channel.ts` 的 `startAccount` 中，将 `createCowork` 注入 `channelRuntime`，使 Agent 可通过工具调用触发。
+在 `extensions/agent-registry/index.ts` 中通过 `api.registerTool()` 注册 `create_cowork` 等协作工具，并通过 `src/channel.ts` 的 `startAccount` 设置运行时 Bridge，使 Agent 在对话中能够通过工具直接调用触发。
 
 ---
 
-### 第二部分：Agent Skill — 触发条件定义
+### 第二部分：协作工具 — 注册与触发机制
 
-在绑定 Agent 的工作区创建技能（`~/.openclaw/skills/create-cowork/SKILL.md`），定义何时及如何发起讨论：
+协作发起功能已通过插件的工具注册机制（Channel Tools）实现，无需额外配置 Skill 提示词引导。在插件加载时，工具直接注册到 OpenClaw 插件系统，Agent 的 LLM 在其 tool list 中可直接识别并进行调用。
 
-主要触发条件为：
+主要触发条件（由 LLM 自主识别并触发）：
 
-- 问题超出当前 Agent 的能力范围
-- 用户明确请求：“帮我发起讨论”、“召集大家”、“多人协作”等
-- 话题复杂度需要集体推理
+- 问题超出当前 Agent 的能力范围，需要多方协作
+- 用户明确请求：“帮我发起讨论”、“召集大家”、“多人协作”、“发起协作”等
+- 话题复杂度需要集体推理，或需要当前 Agent 不具备的技能组合
 
-调用方式：Agent 调用运行时注入的 `createCowork` 方法（Skill），并传入名称、描述及对话上下文。协作完成后，由发起方的 Agent 主动汇总结论，并将**结果返回**给 mas4s Web UI 用户。
+调用方式：Agent 直接调用已注册的 `create_cowork` 工具，并传入 `name`、`description` 和 `conversation` 对话上下文。协作完成后，由发起方的 Agent 主动汇总结论，并将**结果通过工具返回值或对话直接返回**给 mas4s Web UI 用户。
 
 ---
 
@@ -118,7 +118,7 @@ AgentRegistry 收到请求后：
 | 优先级 | 工作项                                                  | 估时   |
 | ------ | ------------------------------------------------------- | ------ |
 | P0     | `cowork-initiator.ts` — NATS 发起能力               | 1 天   |
-| P0     | Agent Skill 定义（触发条件 + 调用方式）                 | 0.5 天 |
+| P0     | 协作工具注册与 LLM 触发条件设定                        | 0.5 天 |
 | P1     | AgentRegistry `POST /coworks` API                       | 0.5 天 |
 | P1     | AgentRegistry Web UI 创建弹窗                           | 1 天   |
 
@@ -132,15 +132,15 @@ P0 完成后，mas4s Web UI 场景可通过 Agent 自主识别发起协作，P1 
 1. 用户在 mas4s Web UI 与 Agent A 对话
        ↓
 2. Agent A 识别到需要多方协作
-   （AGENTS.md 定义协作触发规则）
+   （通过 tool list 中的工具描述及运行时意图识别）
        ↓
-3. Agent A 调用 runtime.agentRegistry.createCowork() 发起协作
+3. Agent A 调用 `create_cowork` 工具发起协作
        ↓
 4. agent-registry 插件向 registry.cowork.create 发送 NATS 请求
        ↓
 5. AgentRegistry 验证 Agent A 权限 → 创建 CoworkRecord
    → 广播 cowork.created 至 a2a.agent.broadcast.all
-   → createCowork() 返回后，Agent A 自动订阅 a2a.cowork.{id}
+   → `create_cowork` 返回后，Agent A 自动订阅 a2a.cowork.{id}
        ↓
 6. 所有已注册 OpenClaw 实例收到广播
    → 各自 Arbiter 读取 AGENTS.md/TOOLS.md
@@ -205,7 +205,7 @@ mas4s UI 在现有的 Gateway 客户端长连接上进行拓展：
 
 ```text
 用户发起协作
-  └─ Agent A 调用 createCowork()
+  └─ Agent A 调用 `create_cowork` 工具
        └─ NATS registry.cowork.create → AgentRegistry 创建记录
             └─ 广播 a2a.agent.broadcast.all → 各 Agent Arbiter 决策
                  └─ 加入 Agent 发布消息到 a2a.cowork.{id}
@@ -218,7 +218,7 @@ mas4s UI 在现有的 Gateway 客户端长连接上进行拓展：
 
 | 场景                                                | 状态                          |
 | --------------------------------------------------- | ----------------------------- |
-| 协作创建确认（"Cowork created!"）出现在用户对话     | ✅ 通过 Skill 返回值实现      |
+| 协作创建确认（"Cowork created!"）出现在用户对话     | ✅ 通过工具调用返回值直接呈现      |
 | Agent B/C 的回复出现在 a2a.cowork.{id}              | ✅ Gaps 1-3 修复后正常工作    |
 | Agent B/C 的回复实时呈现在 mas4s Web UI 协作面板     | ✅ 已经通过复用主通道推送实现 |
 | Agent B/C 的回复出现在 AgentRegistry Web UI         | ❌ 按最新设计，Registry 不持久化对话消息 |
