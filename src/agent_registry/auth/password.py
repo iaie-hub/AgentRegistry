@@ -4,10 +4,7 @@ Provides bcrypt-based password hashing and verification, plus password
 validation logic enforcing length constraints (8–128 characters).
 """
 
-from passlib.context import CryptContext
-
-# bcrypt with minimum cost factor of 12
-_pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
+import bcrypt
 
 
 def hash_password(plain: str) -> str:
@@ -19,7 +16,13 @@ def hash_password(plain: str) -> str:
     Returns:
         The bcrypt hash string.
     """
-    return _pwd_context.hash(plain)
+    # bcrypt expects bytes for both password and salt.
+    # Manual truncation to 72 bytes is performed for safety and backward
+    # compatibility with modern bcrypt library limits.
+    plain_bytes = plain.encode("utf-8")[:72]
+    salt = bcrypt.gensalt(rounds=12)
+    hashed_bytes = bcrypt.hashpw(plain_bytes, salt)
+    return hashed_bytes.decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -32,7 +35,14 @@ def verify_password(plain: str, hashed: str) -> bool:
     Returns:
         True if the password matches the hash, False otherwise.
     """
-    return _pwd_context.verify(plain, hashed)
+    if not plain or not hashed:
+        return False
+    try:
+        plain_bytes = plain.encode("utf-8")[:72]
+        hashed_bytes = hashed.encode("utf-8")
+        return bcrypt.checkpw(plain_bytes, hashed_bytes)
+    except Exception:
+        return False
 
 
 def validate_password(password: str) -> bool:
@@ -47,3 +57,4 @@ def validate_password(password: str) -> bool:
         True if 8 <= len(password) <= 128, False otherwise.
     """
     return 8 <= len(password) <= 128
+
